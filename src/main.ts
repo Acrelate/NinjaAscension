@@ -328,6 +328,9 @@ scene.ready = () => {
 }
 new Phaser.Game({
   type: Phaser.CANVAS,
+  // Run.advance already caps elapsed time and integrates fixed steps.
+  // Phaser smoothing would cap slow startup frames a second time.
+  fps: { smoothStep: false },
   parent: 'canvas',
   width: 540,
   height: 960,
