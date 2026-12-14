@@ -1,8 +1,21 @@
 import { test,expect } from '@playwright/test'
-test('canvas accepts desktop and mobile input',async({page,isMobile})=>{
+test('wall jump, pause, resume, loss, restart, home',async({page,isMobile})=>{
+ const errors:string[]=[]
+ page.on('pageerror',e=>errors.push(e.message))
+ page.on('response',res=>{if(!res.ok()&&res.status()>=400)errors.push(res.url())})
  await page.goto('./')
- await expect(page.locator('#hud')).toContainText('忍者攀升')
- if(isMobile)await page.locator('canvas').tap()
+ await page.click('#start')
+ const canvas=page.locator('canvas')
+ if(isMobile)await canvas.tap()
  else await page.keyboard.press('Space')
- await expect(page.locator('#hud')).toHaveText('jump')
+ await expect(page.locator('#hud')).toHaveAttribute('data-wall','right')
+ await page.click('#pause')
+ await page.click('#resume')
+ await expect(page.locator('#back')).toBeVisible({timeout:15000})
+ await page.click('#start')
+ await expect(page.locator('#hud')).toHaveAttribute('data-wall','left')
+ await page.keyboard.press('Escape')
+ await page.click('#back')
+ await expect(page.locator('#start')).toBeVisible()
+ expect(errors).toEqual([])
 })

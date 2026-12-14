@@ -5,3 +5,9 @@ body{margin:0;background:#112c44;color:white;font:600 18px system-ui,sans-serif;
 #canvas,canvas,#hud,#overlay{position:absolute;inset:0;width:100%;height:100%}
 #hud,#overlay{pointer-events:none;text-align:center}
 button{pointer-events:auto;cursor:pointer;font:inherit}
+body{background:center/cover url(/assets/valley.webp)}
+#arena{background:#fffeea77;box-shadow:0 0 60px #00294488}
+canvas{width:100%!important;height:100%!important}
+#hud{padding:20px;text-shadow:0 2px 5px #111}
+#overlay{display:grid;place-items:center}
+section{background:#10324cee;padding:24px;display:grid;gap:16px;border-radius:18px}
