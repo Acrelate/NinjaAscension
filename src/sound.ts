@@ -56,15 +56,20 @@ export class Sound {
       pluck([-7, -7, -2, 0, -7, -2, -5, 0][Math.floor(beat / 4) % 8], 0.06, 1)
   }
 
-  unlock() {
-    if (!this.enabled || !window.AudioContext) return
+  // A suspended audio device may not resolve resume() until navigation.
+  // Keep one request in flight and let a later gesture retry after failure.
+  private resuming = false
+  async unlock() {
+    if (!this.enabled || !window.AudioContext || this.resuming) return
+    this.resuming = true
     try {
-      this.ctx ??= new AudioContext()
-    } catch {
-      this.enabled = false
-      return
+      if (!this.ctx || this.ctx.state === 'closed') this.ctx = new AudioContext()
+      if (this.ctx.state === 'suspended') await this.ctx.resume()
+    } catch (error) {
+      console.warn('Audio unavailable, will retry on the next gesture', error)
+    } finally {
+      this.resuming = false
     }
-    if (this.ctx.state === 'suspended') void this.ctx.resume()
   }
   play(id: keyof typeof tones) {
     const ctx = this.ctx
