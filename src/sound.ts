@@ -1,8 +1,9 @@
 import type { Signal } from './game'
 const tones: Record<
-  Signal | 'click' | 'record' | 'alarm' | 'pulse' | 'ready',
+  Signal | 'click' | 'record' | 'gate' | 'alarm' | 'pulse' | 'ready',
   number[]
 > = {
+  thread: [135, 270, 541, 1080],
   counter: [310, 620, 930, 1240],
   perfect: [738, 987, 1476],
   burst: [146, 293, 440, 587, 880, 1174],
@@ -10,15 +11,16 @@ const tones: Record<
   seal: [880, 1320, 1760],
   smash: [172, 480, 960],
   caught: [230, 185, 130, 98, 61, 46],
-  alarm: [100, 72],
+  gate: [880, 660, 440],
+  alarm: [180, 120],
   pulse: [85, 60],
   ready: [587, 880, 1174, 1568],
   rush: [95, 68],
-  jump: [320, 575],
+  jump: [108, 175],
   land: [124],
   hit: [255, 155, 92, 55],
   defeat: [526, 784, 1046],
-  coin: [1050, 1396],
+  coin: [1245],
   shield: [587, 740, 880],
   magnet: [392, 494, 587],
   boost: [440, 587, 880],
@@ -30,45 +32,63 @@ const tones: Record<
 export class Sound {
   enabled = true
   private ctx?: AudioContext
-  // Plucked pentatonic motif. Use the simulation clock so no background
-  // timer can outlive a run or queue notes while the page is hidden.
-  private beat = -1
   musicEnabled = true
+  private track?: AudioBuffer
+  private loading = false
+  private source?: AudioBufferSourceNode
+  private volume?: GainNode
+  private rate = 0
+
+  // One local loop. Resume from simulation time, with no deferred start
+  // inside the decoder (the user may already have paused or left).
+  private async loadTrack(ctx: AudioContext) {
+    this.loading = true
+    try {
+      const response = await fetch('./assets/blood.mp3')
+      if (!response.ok) throw Error('Soundtrack ' + response.status)
+      this.track = await ctx.decodeAudioData(await response.arrayBuffer())
+    } catch (error) {
+      console.warn('Music unavailable', error)
+    } finally {
+      this.loading = false
+    }
+  }
+  stopMusic() {
+    this.source?.stop()
+    this.source?.disconnect()
+    this.volume?.disconnect()
+    this.source = undefined
+    this.volume = undefined
+  }
   music(time: number, danger = false, powered = false) {
     const ctx = this.ctx
-    const beat = Math.floor(time * (powered ? 6 : danger ? 5 : 4))
     if (
+      !ctx ||
       !this.enabled ||
       !this.musicEnabled ||
-      !ctx ||
-      ctx.state !== 'running' ||
-      beat === this.beat
+      !this.track ||
+      ctx.state !== 'running'
     )
       return
-    this.beat = beat
-    const pluck = (semitone: number, peak: number, decay: number) => {
-      const osc = ctx.createOscillator(),
-        gain = ctx.createGain()
-      const now = ctx.currentTime
-      osc.type = 'triangle'
-      osc.frequency.value = 220 * 2 ** (semitone / 12)
-      gain.gain.setValueAtTime(0.0001, now)
-      gain.gain.exponentialRampToValueAtTime(peak, now + 0.012)
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + decay)
-      osc.connect(gain)
-      gain.connect(ctx.destination)
-      osc.start()
-      osc.stop(now + decay)
+    if (!this.source) {
+      this.rate = 0
+      this.source = ctx.createBufferSource()
+      this.source.buffer = this.track
+      this.source.loop = true
+      this.volume = ctx.createGain()
+      this.volume.gain.value = 0
+      this.source.connect(this.volume).connect(ctx.destination)
+      this.source.start(0, time % this.track.duration)
     }
-    const melody = [
-      5, 12, 17, 19, 21, 0, 17, 12, 10, 12, 17, 0, 12, 0, 10, 0, 5, 10, 12, 17,
-      19, 0, 22, 21, 19, 12, 17, 0, 0, 12, 10, 0,
-    ]
-    if (danger || powered) pluck(beat % 2 === 0 ? -18 : -11, 0.092, 0.24)
-    const note = melody[beat % melody.length]
-    if (note) pluck(note, 0.033, 0.57)
-    if (beat % 4 === 0)
-      pluck([-7, -7, -2, 0, -7, -2, -5, 0][Math.floor(beat / 4) % 8], 0.06, 1)
+    const rate = powered ? 1.09 : danger ? 1.05 : 1
+    if (this.rate === rate) return
+    this.rate = rate
+    this.source.playbackRate.setTargetAtTime(rate, ctx.currentTime, 0.11)
+    this.volume?.gain.setTargetAtTime(
+      powered ? 0.48 : danger ? 0.44 : 0.37,
+      ctx.currentTime,
+      0.085,
+    )
   }
 
   // A suspended audio device may not resolve resume() until navigation.
@@ -81,6 +101,13 @@ export class Sound {
       if (!this.ctx || this.ctx.state === 'closed')
         this.ctx = new AudioContext()
       if (this.ctx.state === 'suspended') await this.ctx.resume()
+      if (
+        this.musicEnabled &&
+        !this.loading &&
+        !this.track &&
+        this.ctx.state === 'running'
+      )
+        void this.loadTrack(this.ctx)
     } catch (error) {
       console.warn('Audio unavailable, will retry on the next gesture', error)
     } finally {
@@ -114,7 +141,13 @@ export class Sound {
         osc.frequency.exponentialRampToValueAtTime(f * 1.4, end)
       gain.gain.setValueAtTime(0.001, start)
       gain.gain.exponentialRampToValueAtTime(
-        id === 'coin' ? 0.065 : id === 'pulse' ? 0.19 : 0.1,
+        id === 'coin'
+          ? 0.032
+          : id === 'pulse'
+            ? 0.22
+            : id === 'jump' || id === 'land'
+              ? 0.064
+              : 0.12,
         start + 0.008,
       )
       gain.gain.exponentialRampToValueAtTime(0.0001, end)

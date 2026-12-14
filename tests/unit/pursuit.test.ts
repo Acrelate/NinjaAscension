@@ -13,7 +13,7 @@ it('rewards countering late rather than jumping at the first warning', () => {
   late.jump()
   for (let i = 0; i < 41; i++) late.tick()
   expect(late.chase.counters).toBe(1)
-  expect(late.chase.charge).toBe(42)
+  expect(late.chase.charge).toBe(36)
   expect(late.bonus).toBe(300)
   const early = encounter('guard', 190)
   early.jump()
@@ -28,7 +28,7 @@ it('grants a single perfect dodge for clipping the warning zone', () => {
   expect(r.chase.perfects).toBe(1)
   expect(r.bonus).toBe(150)
 })
-it('needs full charge, breaks a laser and ends after 2.4s', () => {
+it('needs full charge, breaks a laser and ends after 1.15s', () => {
   const r = encounter('laser', 60)
   r.chase.charge = 99
   r.burst()
@@ -42,7 +42,7 @@ it('needs full charge, breaks a laser and ends after 2.4s', () => {
   expect(r.chase.hits).toBe(0)
   expect(r.chase.charge).toBe(0)
   expect(r.bonus).toBe(100)
-  for (let i = 0; i < 240; i++) r.tick()
+  for (let i = 0; i < 86; i++) r.tick()
   expect(r.powered).toBe(false)
   expect(keyboard('ShiftRight', false)).toBe('burst')
 })

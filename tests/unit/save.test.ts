@@ -15,3 +15,25 @@ it('unlocks both characters through play and restores records', () => {
   s.skin = 1
   expect(parseSave(JSON.stringify(s))).toEqual(s)
 })
+it('keeps legacy saves and separates lethal records without losing unlocks', () => {
+  const legacy = JSON.parse(JSON.stringify(fresh()))
+  delete legacy.lethal
+  delete legacy.lethalBest
+  delete legacy.lethalScore
+  legacy.best = 99
+  const s = parseSave(JSON.stringify(legacy))!
+  expect(s.best).toBe(99)
+  finish(s, {
+    height: 322,
+    score: 4000,
+    kills: 2,
+    coins: 3,
+    peak: 1,
+    lethal: true,
+  })
+  expect([s.best, s.lethalBest, s.lethalScore, s.score]).toEqual([
+    99, 322, 4000, 0,
+  ])
+  expect(skins[2].open(s)).toBe(true)
+  expect(parseSave(JSON.stringify(s))).toEqual(s)
+})

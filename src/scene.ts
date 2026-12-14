@@ -1,10 +1,10 @@
 import Phaser from 'phaser'
-import { Run, ground } from './game'
-import { ninja, spikes, crow, wall, icons, bamboo, mist } from './sprites'
+import { Run, ground, flight } from './game'
+import { spikes, wall, icons, bamboo, mist } from './sprites'
 import { sound } from './sound'
 import type { Signal } from './game'
 import { art } from './abyss'
-import { skins } from './save'
+import { prepareActors } from './actors'
 export class Climb extends Phaser.Scene {
   run = new Run()
   playing = false
@@ -19,7 +19,7 @@ export class Climb extends Phaser.Scene {
   flashes!: Phaser.GameObjects.Particles.ParticleEmitter
   streaks!: Phaser.GameObjects.Particles.ParticleEmitter
   hunter!: Phaser.GameObjects.Image
-  hands: Phaser.GameObjects.Image[] = []
+  gateAt = -1
   rocks!: Phaser.GameObjects.Particles.ParticleEmitter
   warnings: Phaser.GameObjects.Image[] = []
   sparks!: Phaser.GameObjects.Graphics
@@ -39,29 +39,26 @@ export class Climb extends Phaser.Scene {
         name,
         'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg),
       )
-    skins.forEach((s, index) => {
-      for (let i = 0; i < 5; i++)
-        add('hero' + index + i, ninja(i, s.color, s.suit))
-    })
+    this.load.image('actors', './assets/actors.webp')
+    this.load.image('oni', './assets/oni.webp')
     for (const [id, svg] of Object.entries(art)) add(id, svg)
     add('bamboo', bamboo)
     add('mist', mist)
     add('thorns', spikes)
-    add('crow0', crow(0))
-    add('crow1', crow(1))
     add('wall', wall)
     for (const [id, src] of Object.entries(icons)) add(id, src)
   }
   create() {
+    prepareActors(this)
     for (const x of [89, 451]) {
       this.trees.push(
         this.add
           .tileSprite(x, 480, 190, 960, 'bamboo')
           .setFlipX(x > 270)
-          .setAlpha(0.18),
+          .setAlpha(0.1),
       )
     }
-    this.clouds = this.add.tileSprite(270, 480, 540, 960, 'mist').setAlpha(0.4)
+    this.clouds = this.add.tileSprite(270, 480, 540, 960, 'mist').setAlpha(0.09)
     for (const x of [28, 512])
       this.walls.push(
         this.add.tileSprite(x, 480, 56, 960, 'wall').setFlipX(x > 270),
@@ -76,28 +73,25 @@ export class Climb extends Phaser.Scene {
         emitting: false,
         lifespan: 410,
         speed: { min: 70, max: 265 },
-        scale: { start: 1.3, end: 0 },
+        scale: { start: 0.84, end: 0 },
         gravityY: 280,
         maxParticles: 80,
       })
-      .setDepth(6)
+      .setDepth(3)
     this.streaks = this.add
       .particles(0, 0, 'spark', {
         emitting: false,
         lifespan: 205,
         speed: 18,
-        scale: { start: 1, end: 0 },
+        scale: { start: 0.62, end: 0 },
         maxParticles: 30,
       })
       .setDepth(2)
-    this.hunter = this.add.image(270, 800, 'oni').setOrigin(0.5, 0).setDepth(5)
-    for (const x of [46, 494])
-      this.hands.push(
-        this.add
-          .image(x, 900, 'claw')
-          .setFlipX(x > 270)
-          .setDepth(6),
-      )
+    this.hunter = this.add
+      .image(270, 800, 'oni')
+      .setOrigin(0.5, 0)
+      .setDisplaySize(540, 270)
+      .setDepth(2)
     this.rocks = this.add
       .particles(0, 0, 'debris', {
         emitting: false,
@@ -114,8 +108,9 @@ export class Climb extends Phaser.Scene {
     this.draw()
     this.ready()
   }
-  startRun() {
-    this.run = new Run()
+  startRun(lethal = false) {
+    this.run = new Run(Date.now(), lethal)
+    this.gateAt = -1
     this.landAt = -1
     this.alertAt = -1
     this.pulse = 0
@@ -131,6 +126,7 @@ export class Climb extends Phaser.Scene {
       if (id === 'land') this.landAt = this.run.time
       if (
         [
+          'thread',
           'counter',
           'defeat',
           'perfect',
@@ -160,7 +156,8 @@ export class Climb extends Phaser.Scene {
             ? 0xffc233
             : 0xffffff,
       )
-      this.flashes.explode(id === 'coin' ? 5 : id === 'land' ? 7 : 13, x, y)
+      if (id !== 'jump')
+        this.flashes.explode(id === 'coin' ? 3 : id === 'land' ? 4 : 10, x, y)
     }
     this.playing = true
     this.draw()
@@ -188,15 +185,12 @@ export class Climb extends Phaser.Scene {
     const breath = this.motion ? Math.sin(r.time * 6) * 6 : 0
     const abyss = r.dead
       ? 590
-      : 772 - 112 * pressure + breath + (r.powered ? 85 : 0)
+      : 757 - 67 * pressure + breath + (r.powered ? 85 : 0)
     const lastY = this.hunter.y
     this.hunter.setY(
       this.motion && !r.dead && r.time > 0.1
         ? lastY + (abyss - lastY) * 0.17
         : abyss,
-    )
-    this.hands.forEach((h, i) =>
-      h.setY(this.hunter.y + 128 + (i ? breath : -breath)),
     )
     if (r.time >= this.pulse) {
       if (pressure > 0.65) sound.play('pulse')
@@ -228,10 +222,19 @@ export class Climb extends Phaser.Scene {
     for (let i = 0; i < Math.max(this.pool.length, r.items.length); i++) {
       const item = r.items[i]
       if (!item) {
-        this.pool[i].setVisible(false)
+        this.pool[i]?.setVisible(false)
         continue
       }
       const ahead = item.at - r.distance
+      if (item.kind === 'gate') {
+        this.pool[i]?.setVisible(false)
+        this.drawGate(ahead)
+        if (ahead < r.speed * 0.72 && this.gateAt < item.at) {
+          sound.play('gate')
+          this.gateAt = item.at
+        }
+        continue
+      }
       if (
         ['guard', 'wisp', 'crow', 'laser'].includes(item.kind) &&
         ahead < 365 &&
@@ -288,11 +291,11 @@ export class Climb extends Phaser.Scene {
     }
     for (let i = alertCount; i < this.warnings.length; i++)
       this.warnings[i].setVisible(false)
-    const frame = r.air ? 4 : Math.floor(r.distance / 16) % 4
+    const frame = r.powered ? 5 : r.air ? 4 : Math.floor(r.distance / 28) % 4
     const squash = Math.max(0, 0.13 - r.time + this.landAt)
     this.halo
       .setPosition(r.x, r.y)
-      .setVisible(r.shield > r.time || r.air > 0 || r.powered)
+      .setVisible(r.shield > r.time || r.powered)
       .setFillStyle(r.shield > r.time ? 0x12ccff : 0xffbe27, 0.25)
       .setStrokeStyle(4, r.shield > r.time ? 0x39d6ff : 0xfffcde)
     if (r.powered)
@@ -308,8 +311,68 @@ export class Climb extends Phaser.Scene {
     if (this.hero.texture.key !== name) this.hero.setTexture(name)
     this.hero
       .setScale(0.97 + squash, 0.97 - squash)
-      .setFlipX(r.side > 0)
+      .setFlipX(r.air || r.powered ? r.side > 0 : r.side < 0)
       .setPosition(r.x, r.y + (r.air ? 0 : 3 * Math.cos(r.distance / 9)))
-      .setAngle(r.air ? -r.side * (360 * r.progress) : r.side * 18)
+      .setAngle(
+        r.powered
+          ? -r.side * 90
+          : r.air
+            ? -r.side * (360 * r.progress)
+            : -r.side * 71,
+      )
+  }
+
+  private drawGate(ahead: number) {
+    const g = this.sparks,
+      r = this.run
+    const y = ground - ahead - 38
+    if (y < 110) return
+    const dt = ahead / r.speed - flight / 2
+    const open = Math.abs(dt) <= r.gateWindow
+    const color = open ? 0x5ffff3 : 0xffce46
+    for (const dir of [-1, 1]) {
+      const x = 270 + dir * r.gateRadius
+      const wall = 270 + dir * 224
+      g.lineStyle(36, 0xfa1649, 0.24).lineBetween(wall, y, x, y)
+      g.lineStyle(21, 0x680327, 1).lineBetween(wall, y, x, y)
+      g.lineStyle(14, 0xff2141, 1).lineBetween(wall, y, x, y)
+      g.lineStyle(5, 0xfff2ba, 1).lineBetween(wall, y, x, y)
+      g.fillStyle(0x211129, 1).fillTriangle(
+        x + dir * 18,
+        y + 26,
+        x - dir * 8,
+        y,
+        x + dir * 18,
+        y - 26,
+      )
+      g.lineStyle(4, 0xffb94c, 1).strokeTriangle(
+        x + dir * 18,
+        y + 26,
+        x - dir * 8,
+        y,
+        x + dir * 18,
+        y - 26,
+      )
+      g.lineStyle(4, color, 0.95)
+      for (const j of [51, 65]) {
+        const tip = 270 + dir * j
+        g.lineBetween(tip + dir * 10, y - 11, tip, y).lineBetween(
+          tip,
+          y,
+          tip + dir * 10,
+          y + 11,
+        )
+      }
+    }
+    g.fillStyle(open ? 0x16d8c8 : 0x14132c, 0.93).fillCircle(270, y, 26)
+    g.lineStyle(4, color, 1).strokeCircle(270, y, 26)
+    g.lineStyle(4, 0xffffff, 0.92).strokeCircle(
+      270,
+      y,
+      Math.min(r.gateRadius - 6, 26 + Math.max(0, dt) * 125),
+    )
+    g.lineStyle(5, 0xffffff, 1)
+      .lineBetween(258, y + 5, 270, y - 8)
+      .lineBetween(270, y - 8, 282, y + 5)
   }
 }

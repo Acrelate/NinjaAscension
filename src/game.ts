@@ -1,6 +1,7 @@
 import { Pursuit, zoneAt } from './pursuit'
 export type Side = -1 | 1
 export type Kind =
+  | 'gate'
   | 'thorns'
   | 'laser'
   | 'seal'
@@ -22,6 +23,7 @@ export interface Item {
   cleared?: boolean
 }
 export type Signal =
+  | 'thread'
   | 'jump'
   | 'perfect'
   | 'counter'
@@ -47,7 +49,7 @@ export const step = 1 / 120,
 const center = 270
 const unitsPerMeter = 24
 const difficultyAt = (distance: number) =>
-  Math.min(1, distance / (300 * unitsPerMeter))
+  Math.min(1, distance / (220 * unitsPerMeter))
 export function randomFrom(seed: number) {
   return () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
@@ -83,18 +85,31 @@ export class Run {
   shield = 0
   boost = 0
   magnet = 0
+  gateMiss: 'early' | 'late' | 'idle' = 'idle'
+  private jumpedAt = -1
   cause: Kind = 'thorns'
   items: Item[] = []
   private lastSide: Side = 1
   private repeated = false
   private returnJumps = 0
-  private nextBurst = 3
+  private nextBurst = 4
+  private nextGate = 3
+  private paired = false
+  readonly lethal: boolean
+  // The moving bars pulse once when they reach the player's apex line.
+  get gateRadius() {
+    return this.lethal ? 80 : 111 - 19 * this.level
+  }
+  get gateWindow() {
+    return (Math.asin(this.gateRadius / edge) * flight) / Math.PI
+  }
   next = 760
   index = 0
   private readonly seed: number
   rng: () => number
   onSignal: (event: Signal, x: number, y: number) => void = () => {}
-  constructor(seed = Date.now()) {
+  constructor(seed = Date.now(), lethal = false) {
+    this.lethal = lethal
     this.seed = seed
     this.rng = randomFrom(seed)
     this.spawn()
@@ -109,10 +124,13 @@ export class Run {
     return difficultyAt(this.distance)
   }
   get speed() {
-    const base = 252 + this.level * 98
+    const base = this.lethal ? 410 + this.level * 100 : 326 + this.level * 128
     return this.powered
-      ? 437.5
-      : base * (this.boost > this.time ? 1.25 : this.zone === 3 ? 1.14 : 1)
+      ? 540
+      : Math.min(
+          540,
+          base * (this.boost > this.time ? 1.15 : this.zone === 3 ? 1.12 : 1),
+        )
   }
   get progress() {
     return this.air ? 1 - this.air / flight : 0
@@ -133,6 +151,7 @@ export class Run {
       return
     }
     this.air = flight
+    this.jumpedAt = this.time
     if (this.chase.jump(this.time)) this.onSignal('rush', this.x, this.y)
     this.onSignal('jump', this.x, this.y)
   }
@@ -143,6 +162,22 @@ export class Run {
       const n = this.index++,
         at = this.next
       const difficulty = difficultyAt(at)
+      // Reserve extra space on exit for landing then dodging either wall.
+      // Paired gates always require two distinct, timed crossovers.
+      if (n >= this.nextGate && !this.returnJumps) {
+        this.items.push({ kind: 'gate', at, side: 1, x: center, phase: 0 })
+        this.paired =
+          !this.paired &&
+          (this.lethal || at > 120 * unitsPerMeter) &&
+          this.rng() < 0.55
+        this.nextGate =
+          n +
+          (this.paired ? 1 : (this.lethal ? 3 : 4) + Math.floor(this.rng() * 3))
+        this.next += this.paired ? 237 + this.rng() * 65 : 339 + this.rng() * 35
+        this.lastSide = this.rng() < 0.5 ? 1 : -1
+        this.repeated = false
+        continue
+      }
       const returning = this.returnJumps > 0
       const burst = n >= this.nextBurst && !returning
       const opposite: Side = this.lastSide === 1 ? -1 : 1
@@ -151,7 +186,7 @@ export class Run {
         !burst &&
         !returning &&
         !this.repeated &&
-        this.rng() < 0.35 - 0.12 * difficulty
+        this.rng() < 0.46 - 0.08 * difficulty
       const side = repeat ? this.lastSide : opposite
       this.lastSide = side
       this.repeated = repeat
@@ -226,22 +261,22 @@ export class Run {
       }
       if (burst) {
         this.returnJumps =
-          at >= 180 * unitsPerMeter && this.rng() < 0.65 ? 2 : 1
+          at >= 105 * unitsPerMeter && this.rng() < 0.65 ? 2 : 1
         this.nextBurst = n + this.returnJumps + 3 + Math.floor(this.rng() * 3)
       } else if (returning) this.returnJumps--
       if (this.returnJumps) {
-        this.next += 242 - difficulty * 34 + this.rng() * 14
+        this.next += 246 - difficulty * 37 + this.rng() * 21
         continue
       }
-      if (n % 6 === 2) {
+      if (n > 3 && n % 10 === 6) {
         const powers = ['shield', 'magnet', 'boost'] as const
-        add(powers[Math.floor(this.rng() * 3)], 64, safe)
+        add(powers[this.lethal ? 1 : Math.floor(this.rng() * 3)], 64, safe)
       }
       if (zone !== 1 && !returning && n > 6 && this.rng() < difficulty * 0.32) {
         add('guard', 110)
         this.next += 110
       }
-      this.next += 334 + this.rng() * 84 - 90 * difficulty
+      this.next += 296 + this.rng() * 66 - 69 * difficulty
     }
   }
   private collide(o: Item) {
@@ -264,7 +299,7 @@ export class Run {
       }
       if (Math.hypot(dx, dy) > 48) return false
       this.coins++
-      this.chase.gain(0, 2, this.time)
+      this.chase.gain(0, 1, this.time)
       event('coin')
       return true
     }
@@ -272,6 +307,24 @@ export class Run {
       if (Math.abs(dx) > 53 || Math.abs(dy) > 50) return false
       this[o.kind] = this.time + (o.kind === 'boost' ? 5 : 8)
       event(o.kind)
+      return true
+    }
+    if (o.kind === 'gate') {
+      if (o.at > this.distance) return false
+      if (this.powered) {
+        this.bonus += 100
+        this.onSignal('smash', this.x, this.y)
+      } else if (Math.abs(this.x - center) <= this.gateRadius) {
+        this.chase.gates++
+        this.chase.gain(10, 18, this.time)
+        this.bonus += 350
+        this.onSignal('thread', this.x, this.y)
+      } else {
+        const since = this.time - this.jumpedAt
+        this.gateMiss =
+          since > 0.52 ? 'idle' : since > flight / 2 ? 'early' : 'late'
+        this.damage('gate')
+      }
       return true
     }
     if (o.cleared) return false
@@ -283,7 +336,7 @@ export class Run {
         this.chase.perfects++
         this.chase.gain(14, 26, this.time)
         event('perfect')
-      } else this.chase.gain(7, 7, this.time)
+      } else this.chase.gain(3, 2, this.time)
       return false
     }
     const attack = isEnemy && this.air > 0
@@ -318,22 +371,25 @@ export class Run {
         this.chase.counters++
         this.bonus += 200
       }
-      this.chase.gain(perfect ? 18 : 10, perfect ? 42 : 24, this.time)
+      this.chase.gain(perfect ? 18 : 10, perfect ? 36 : 12, this.time)
       event(perfect ? 'counter' : 'defeat')
       return true
     }
-    if (this.time < this.chase.invulnerable) return true
+    this.damage(o.kind)
+    return true
+  }
+  private damage(kind: Kind) {
+    if (this.time < this.chase.invulnerable) return
     this.combo = 0
-    if (this.shield > this.time) {
+    if (!this.lethal && this.shield > this.time) {
       this.shield = 0
-      event('blocked')
-      return true
+      this.onSignal('blocked', this.x, this.y)
+      return
     }
-    this.cause = o.kind
-    this.chase.hit(this.time)
+    this.cause = kind
+    this.chase.hit(this.time, this.lethal)
     this.dead = this.chase.gap <= 0
     this.onSignal(this.dead ? 'caught' : 'hit', this.x, this.y)
-    return true
   }
   advance(seconds: number) {
     this.elapsed += Math.min(seconds, 0.1)

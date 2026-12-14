@@ -24,8 +24,11 @@ export function zoneAt(height: number, seed: number) {
   return orders[order][slot - 1]
 }
 
+export const burstDuration = 1.15
+export const hitCost = 32
 // All timers use simulation time, including the grace period after damage.
 export class Pursuit {
+  gates = 0
   gap = 50
   charge = 0
   until = 0
@@ -56,17 +59,18 @@ export class Pursuit {
     this.gap = Math.min(55, this.gap + meters)
     if (time >= this.until) this.charge = Math.min(100, this.charge + energy)
   }
-  hit(time: number) {
+  hit(time: number, lethal = false) {
     this.hits++
-    this.gap = Math.max(0, this.gap - 26)
-    this.invulnerable = time + 0.62
+    this.gap = lethal ? 0 : Math.max(0, this.gap - hitCost)
+    this.charge = Math.max(0, this.charge - 25)
+    this.invulnerable = time + 0.42
   }
   burst(time: number) {
     if (time < this.until || this.charge < 100 || this.gap <= 0) return false
     this.charge = 0
     this.bursts++
-    this.until = time + 2.4
-    this.gap = Math.min(55, this.gap + 22)
+    this.until = time + burstDuration
+    this.gap = Math.min(55, this.gap + 14)
     return true
   }
 }

@@ -1,10 +1,10 @@
 import Phaser from 'phaser'
 import './style.css'
 import { listen } from './input'
-import { zones } from './pursuit'
+import { burstDuration, hitCost, zones } from './pursuit'
 import { Climb } from './scene'
 import { sound } from './sound'
-import { finish, readSave, writeSave, skins } from './save'
+import { record, finish, readSave, writeSave, skins } from './save'
 import {
   home,
   paused,
@@ -41,6 +41,7 @@ function persist() {
 function show(s: State) {
   state = s
   scene.playing = s === 'playing'
+  if (!scene.playing) sound.stopMusic()
   const menu = ['menu', 'settings', 'skins', 'medals'].includes(s)
   arena.hidden = menu
   arena.inert = !scene.playing
@@ -55,7 +56,7 @@ function show(s: State) {
     return
   }
   if (s === 'results') {
-    const best = scene.run.height > save.best
+    const best = scene.run.height > record(save)
     const unlocks = finish(save, scene.run)
     persist()
     canReplayAt = performance.now() + 320
@@ -83,7 +84,7 @@ function start() {
   noticeUntil = 0
   scene.skin = save.skin
   scene.motion = save.motion
-  scene.startRun()
+  scene.startRun(save.lethal)
   show('playing')
   scene.renderHud()
 }
@@ -129,6 +130,11 @@ function events() {
       return
     }
     switch (button.id) {
+      case 'mode':
+        save.lethal = !save.lethal
+        persist()
+        show('menu')
+        break
       case 'burst':
         if (state === 'playing') scene.run.burst()
         break
@@ -202,7 +208,8 @@ function ui() {
       break: '连击中断',
       defeat: '击破！',
       rush: '连跳过快 · 追猎逼近',
-      hit: '受击  −26 m',
+      thread: '穿门  +350',
+      hit: '受击  −' + hitCost + ' m',
       caught: '深渊吞噬',
       perfect: '极限闪避  +150',
       counter: '精准反击  +200',
@@ -245,14 +252,22 @@ function ui() {
       arena.dataset.zone = String(r.zone)
     arena.classList.toggle('danger', danger)
     arena.classList.toggle('powered', r.powered)
-    set(zone, zones[r.zone])
-    set(gap.querySelector('b')!, Math.ceil(chase.gap) + ' m')
+    set(zone, (r.lethal ? '修罗 · ' : '') + zones[r.zone])
+    set(gap.querySelector('small')!, r.lethal ? '穿门次数' : '追猎距离')
+    set(
+      gap.querySelector('b')!,
+      r.lethal ? String(chase.gates) : Math.ceil(chase.gap) + ' m',
+    )
+    gap.querySelector('div')!.hidden = r.lethal
     gap.querySelector('i')!.style.transform = 'scaleX(' + chase.gap / 55 + ')'
     burst.disabled = !ready
     burst.classList.toggle('ready', ready)
     burst.style.setProperty(
       '--fill',
-      (r.powered ? (chase.until - r.time) / 2.4 : chase.charge / 100) * 360 +
+      (r.powered
+        ? (chase.until - r.time) / burstDuration
+        : chase.charge / 100) *
+        360 +
         'deg',
     )
     set(
@@ -286,12 +301,17 @@ function ui() {
           ? touch
             ? '轻触屏幕跳到另一侧'
             : '点击或按空格换墙'
-          : r.time > 3.05 && r.time < 4.05 && save.games < 3
+          : r.time > 2.25 && r.time < 2.94 && save.games < 3
             ? '等敌人靠近再跳 · 精准反击'
             : '',
     )
     const wall = r.air ? 'air' : r.side === 1 ? 'right' : 'left'
     if (hud.dataset.wall !== wall) hud.dataset.wall = wall
+    const gate = r.items.find((o) => o.kind === 'gate' && o.at > r.distance)
+    if (gate && gate.at - r.distance < r.speed * 0.96 && !r.powered) {
+      notice.hidden = true
+      set(hint, r.air || chase.gates >= 3 ? '' : '双门 · 光圈合拢时跳')
+    }
     hint.hidden = !notice.hidden
     if (r.dead) show('caught')
   }

@@ -19,8 +19,7 @@ test('wall jump, pause, resume, loss, restart, home', async ({
   await expect(page.locator('#hud')).toHaveAttribute('data-wall', 'right')
   await page.click('#pause')
   await page.click('#resume')
-  // Return to the opening lane so this test doesn't collect the random
-  // shield on the right. Check that the first mistake is recoverable.
+  // Return to the opening lane and check that the first mistake is recoverable.
   if (isMobile) await canvas.tap()
   else await page.keyboard.press('Space')
   await expect(page.locator('#hud')).toHaveAttribute('data-wall', 'left')
@@ -81,4 +80,21 @@ test('fails safely if local storage is unavailable', async ({ page }) => {
   await expect(page.locator('#pause')).toBeVisible()
   await page.evaluate(() => window.dispatchEvent(new Event('blur')))
   await expect(page.locator('#resume')).toBeVisible()
+})
+
+test('lethal mode ends on the first hit and keeps its own record', async ({
+  page,
+}) => {
+  await page.goto('./')
+  await page.click('#mode')
+  await expect(page.locator('#start')).toContainText('挑战修罗')
+  await page.reload()
+  await expect(page.locator('#mode')).toHaveAttribute('aria-pressed', 'true')
+  await page.click('#start')
+  await expect(page.locator('#zone')).toContainText('修罗')
+  await expect(page.locator('.record')).toContainText('29', { timeout: 8000 })
+  await page.click('#back')
+  await expect(page.locator('.best strong')).toContainText('29')
+  await page.click('#mode')
+  await expect(page.locator('.best strong')).toHaveText('0 m')
 })

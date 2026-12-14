@@ -19,7 +19,7 @@
 }
 body {
   margin: 0;
-  background: #137983 center/cover url(/assets/valley.webp);
+  background: #080920 center 28% / cover url(/assets/night.webp);
   color: var(--ink);
   font:
     900 18px Ninja,
@@ -56,10 +56,10 @@ body {
 #petals i {
   position: absolute;
   top: -7%;
-  width: 15px;
-  height: 10px;
+  width: 7px;
+  height: 4px;
   border-radius: 95% 10% 95% 10%;
-  background: linear-gradient(40deg, #fc7299, #ffd1cc 60%, #fff5d9);
+  background: linear-gradient(40deg, #fa4d20, #ffb533 60%, #fff4c3);
   animation: drift 10s linear infinite;
 }
 @keyframes drift {
@@ -231,44 +231,23 @@ h1 span {
   transform: rotate(-2deg);
 }
 .hero {
-  top: 40%;
-  left: 4%;
-  width: 78%;
-  filter: drop-shadow(0 9px 4px #19335445);
-  transform: rotate(-6deg);
+  top: 36%;
+  left: 8%;
+  width: 84%;
+  overflow: hidden;
+  filter: drop-shadow(0 0 12px #ffe6b065);
+  transform: rotate(-5deg);
   animation: float 3.3s ease-in-out infinite;
 }
 .hero img {
   display: block;
   width: 100%;
 }
-.hero:not(.skin0):after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: center/contain no-repeat url(/assets/hero.webp);
-  clip-path: polygon(
-    0 0,
-    49% 0,
-    56% 14%,
-    53% 22%,
-    73% 21%,
-    86% 17%,
-    86% 37%,
-    83% 35%,
-    82% 31%,
-    63% 36%,
-    60% 43%,
-    67% 46%,
-    69% 57%,
-    49% 63%,
-    39% 56%,
-    0 74%
-  );
-  filter: hue-rotate(187deg);
+.skin1 {
+  filter: hue-rotate(183deg) brightness(1.28);
 }
-.hero.skin2:after {
-  filter: hue-rotate(46deg) brightness(1.32);
+.skin2 {
+  filter: hue-rotate(47deg) brightness(1.45);
 }
 @keyframes float {
   50% {
@@ -279,7 +258,7 @@ h1 span {
   bottom: 4.8%;
   display: grid;
   justify-items: center;
-  gap: 3cqh;
+  gap: 1.7cqh;
   font-size: 3.8cqh;
 }
 .primary {
@@ -378,11 +357,7 @@ h1 span {
   .shortcuts button {
     font-size: 0.7em;
   }
-  .hero {
-    width: 83%;
-    top: 39.4%;
-    left: 2%;
-  }
+
   .actions {
     bottom: 2%;
   }
@@ -395,11 +370,6 @@ h1 span {
   .actions {
     font-size: 4.65cqh;
     bottom: 3%;
-  }
-  .hero {
-    width: 68%;
-    left: 10%;
-    top: 39%;
   }
 }
 .still * {
@@ -547,9 +517,10 @@ p,
   background: #ffe28a;
   border-color: #ac3624;
 }
-.character > svg {
-  width: 100%;
-  height: auto;
+.avatar {
+  width: 95%;
+  aspect-ratio: 1;
+  background: left top/300% auto no-repeat url(/assets/actors.webp);
 }
 .character:disabled {
   filter: grayscale(0.83);
@@ -623,7 +594,7 @@ p,
   position: absolute;
   content: '';
   inset: 0;
-  background: #06294373;
+  background: #08081cc7;
   backdrop-filter: blur(5px);
   z-index: -1;
 }
@@ -634,8 +605,8 @@ p,
   width: min(100vw, 56.25dvh);
   container-type: size;
   background:
-    linear-gradient(#fffbed22, #fffbeea8 55%, #8cf6f638),
-    center/cover url(/assets/valley.webp);
+    linear-gradient(#1108201c, #11082030 55%, #18072370),
+    center/cover url(/assets/night.webp);
   box-shadow: 0 0 60px #00294488;
 }
 #canvas,
@@ -734,8 +705,8 @@ canvas,
   opacity: 0.5;
 }
 .in-game #petals i {
-  width: 11px;
-  height: 7px;
+  width: 6px;
+  height: 3px;
 }
 @media (orientation: landscape) and (max-height: 600px) {
   #pause {
@@ -807,7 +778,7 @@ canvas,
   top: 17%;
 }
 #notice {
-  top: 50%;
+  top: 31%;
   pointer-events: none;
   color: #fff8e2;
   font-size: 6.2cqw;
@@ -931,5 +902,46 @@ canvas,
   #arena.danger:after,
   #burst.ready {
     animation: none;
+  }
+}
+#mode {
+  color: #ffe1a2;
+  background: #180f20ed;
+  border: 2px solid #d69b5b;
+  padding: 0.52em 1.25em;
+  font-size: 0.61em;
+  letter-spacing: 0.12em;
+  border-radius: 0.4em;
+  gap: 0.75em;
+}
+#mode.lethal {
+  color: #fff4d9;
+  background: #900f26;
+  border-color: #ffcb6c;
+}
+#mode span {
+  font: bold 1.3em/1 system-ui;
+}
+#notice[data-signal='thread'] {
+  color: #71fff2;
+}
+#hint:not(:empty) {
+  top: 22%;
+  background: #070819ee;
+  color: #ffedb1;
+}
+@media (min-aspect-ratio: 1/1) {
+  body {
+    background-image: url(/assets/wide.webp);
+    background-position: 30% 35%;
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .hero {
+    width: 76%;
+    left: 12%;
+  }
+  .actions {
+    font-size: 4cqh;
   }
 }
