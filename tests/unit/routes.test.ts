@@ -47,8 +47,13 @@ it('expires the magnet and acceleration, and consumes a shield exactly once', ()
   for (const kind of ['boost', 'magnet', 'shield'] as const) {
     const r = near(kind)
     expect(r[kind]).toBeGreaterThan(0)
-    if (kind === 'boost')
-      expect(r.speed).toBeCloseTo((326 + 128 * r.level) * 1.15)
+    if (kind === 'boost') {
+      expect(r.speed).toBeCloseTo(240 + 214 * r.level)
+      r.time += 0.4
+      expect(r.speed).toBeCloseTo((240 + 214 * r.level) * 1.15)
+      r.time = r.boost - 0.01
+      expect(r.speed).toBeLessThan(242)
+    }
     if (kind === 'shield') {
       expect(r.shield - r.time).toBeCloseTo(8, 10)
       r.items = [{ at: 2, side: -1, x: r.x, kind: 'wheel', phase: 0 }]
@@ -96,34 +101,44 @@ it('bounds live items while climbing for 30 simulated minutes', () => {
   expect(r.speed).toBeLessThanOrEqual(540)
 })
 
-it('makes the first 105m require repeated changes and introduces a switchback', () => {
+it('introduces turns, isolated gates, sectors and pairs in order', () => {
   for (let seed = 0; seed < 100; seed++) {
-    const r = new Run(seed)
-    r.distance = 105 * 24
+    const r = new Run(seed, seed % 2 === 1)
+    r.distance = 1000 * 24
     r.spawn()
-    const rows = r.items.filter(
-      (o) => dangers.has(o.kind) && o.at <= r.distance,
-    )
+    const rows = r.items.filter((o) => dangers.has(o.kind) || o.kind === 'gate')
     expect(rows.slice(0, 3).map((o) => o.side)).toEqual([-1, 1, -1])
-    expect(r.items.some((o) => o.kind === 'gate' && o.at < 76 * 24)).toBe(true)
-    expect(rows.slice(3, 5).map((o) => o.kind)).toEqual(['thorns', 'thorns'])
-    expect(rows[4].at - rows[3].at).toBeLessThan(270)
+    expect(
+      rows
+        .filter((o) => o.at < 80 * 24)
+        .every((o) => ['thorns', 'crow'].includes(o.kind)),
+    ).toBe(true)
+    const firstGate = rows.find((o) => o.kind === 'gate')!
+    expect(firstGate.at / 24).toBeGreaterThanOrEqual(160)
+    expect(firstGate.at / 24).toBeLessThan(185)
+    for (const [i, o] of rows.entries()) {
+      if (o.kind === 'laser' && o.at < 260 * 24) throw Error('early laser')
+      if (o.kind === 'gate' && rows[i + 1]?.kind === 'gate' && o.at < 400 * 24)
+        throw Error('early pair')
+    }
   }
 })
-it('ramps up during the first 220m and preserves the boost cap', () => {
-  const r = new Run(0)
-  const caveIn = new Run(1)
-  caveIn.distance = 150 * 24
-  expect(caveIn.zone).toBe(3)
-  expect(caveIn.speed).toBeCloseTo((326 + (128 * 150) / 220) * 1.12)
-  expect(r.speed).toBe(326)
-  r.distance = 150 * 24
-  expect(r.speed).toBeCloseTo(326 + (128 * 150) / 220)
-  r.distance = 300 * 24
-  expect(r.speed).toBe(454)
-  r.distance *= 10
-  r.boost = 5
-  expect(r.speed).toBeCloseTo(454 * 1.15)
+it('raises base pace and tightens the timing window without sector speed jumps', () => {
+  for (const lethal of [true, false]) {
+    const r = new Run(0, lethal)
+    expect(r.speed).toBe(lethal ? 310 : 240)
+    for (let h = 1; h <= 650; h++) {
+      const speed = r.speed,
+        window = r.gateWindow
+      r.distance = h * 24
+      if (r.speed < speed || r.speed - speed > 0.36 || r.gateWindow > window)
+        throw Error('jump at ' + h)
+    }
+    expect(r.speed).toBe(lethal ? 510 : 454)
+    r.chase.charge = 100
+    r.burst()
+    expect(r.speed).toBe(540)
+  }
 })
 it('keeps triple switchbacks playable throughout the boosted late game', () => {
   const r = new Run(99)
@@ -155,7 +170,7 @@ it('punishes the old fixed early dodge and rewards crossing the middle', () => {
 it('catches an early-only player across full runs even with free pickups', () => {
   for (let seed = 0; seed < 100; seed++) {
     const r = new Run(seed)
-    while (!r.dead && r.height < 300) {
+    while (!r.dead && r.height < 900) {
       if (
         !r.air &&
         r.items.some(

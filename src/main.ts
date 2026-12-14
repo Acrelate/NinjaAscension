@@ -2,6 +2,7 @@ import Phaser from 'phaser'
 import './style.css'
 import { listen } from './input'
 import { burstDuration, hitCost, zones } from './pursuit'
+import { stages } from './climb'
 import { Climb } from './scene'
 import { sound } from './sound'
 import { record, finish, readSave, writeSave, skins } from './save'
@@ -47,12 +48,15 @@ function show(s: State) {
   arena.inert = !scene.playing
   scene.scene.setVisible(!menu)
   get('app').classList.toggle('in-game', !menu)
-  get('petals').hidden = !save.motion
+  get('petals').hidden = !menu || !save.motion
   get('app').classList.toggle('still', !save.motion)
+  arena.classList.toggle('caught', s === 'caught' || s === 'results')
   if (s === 'caught') {
-    setTimeout(() => {
+    const finishCapture = () => {
       if (state === 'caught') show('results')
-    }, 510)
+    }
+    if (scene.motion) scene.capture.start(finishCapture)
+    else setTimeout(finishCapture, 350)
     return
   }
   if (s === 'results') {
@@ -83,7 +87,8 @@ function start() {
   jumped = false
   noticeUntil = 0
   scene.skin = save.skin
-  scene.motion = save.motion
+  scene.motion =
+    save.motion && !matchMedia('(prefers-reduced-motion: reduce)').matches
   scene.startRun(save.lethal)
   show('playing')
   scene.renderHud()
@@ -103,7 +108,9 @@ async function fullscreen() {
   }
 }
 function events() {
-  listen(scene.game.canvas, (action) => {
+  listen(get('app'), (action) => {
+    if (state === 'caught' && (action === 'jump' || action === 'enter'))
+      scene.capture.skip()
     if (action === 'burst' && state === 'playing') scene.run.burst()
     if (action === 'jump' && state === 'playing') scene.run.jump()
     if (action === 'pause') togglePause()
@@ -113,6 +120,10 @@ function events() {
         (state === 'results' && performance.now() >= canReplayAt))
     )
       start()
+  })
+  // Activate on contact like a jump. Click remains the keyboard fallback.
+  get('burst').addEventListener('pointerdown', (e) => {
+    if (state === 'playing' && e.button === 0) scene.run.burst()
   })
   document.addEventListener('click', (e) => {
     const button = (e.target as Element).closest('button')
@@ -136,7 +147,7 @@ function events() {
         show('menu')
         break
       case 'burst':
-        if (state === 'playing') scene.run.burst()
+        if (state === 'playing' && e.detail === 0) scene.run.burst()
         break
       case 'start':
         start()
@@ -198,6 +209,9 @@ function ui() {
   const set = (node: HTMLElement, value: string) => {
     if (node.textContent !== value) node.textContent = value
   }
+  const visible = (el: HTMLElement, show: boolean) => {
+    if (el.hidden === show) el.hidden = !show
+  }
   scene.notify = (id) => {
     if (id === 'jump') jumped = true
     const messages: Partial<Record<typeof id, string>> = {
@@ -222,11 +236,11 @@ function ui() {
     if (msg) {
       notice.textContent = msg
       notice.dataset.signal = id
-      if (save.motion)
+      if (scene.motion)
         notice.animate(
           [
-            { scale: '1.45', opacity: 0.6 },
-            { scale: '.93', opacity: 1 },
+            { scale: '1.1', opacity: 0.6 },
+            { scale: '.99', opacity: 1 },
             { scale: '1' },
           ],
           { duration: 210 },
@@ -242,25 +256,34 @@ function ui() {
   scene.renderHud = () => {
     const r = scene.run
     const chase = r.chase
+    if (r.time === 0) readyUntil = 0
     const ready = chase.charge === 100
     if (ready && !burst.classList.contains('ready')) {
       sound.play('ready')
       readyUntil = r.time + 1.8
     }
-    const danger = chase.gap < 18
+    const danger = r.time - chase.lastHit < 1.8
     if (arena.dataset.zone !== String(r.zone))
       arena.dataset.zone = String(r.zone)
     arena.classList.toggle('danger', danger)
     arena.classList.toggle('powered', r.powered)
-    set(zone, (r.lethal ? '修罗 · ' : '') + zones[r.zone])
+    set(
+      zone,
+      (r.lethal ? '修罗 · ' : '') +
+        (r.stage + 1) +
+        ' 阶  ' +
+        (r.zone ? zones[r.zone] : stages[r.stage].name),
+    )
     set(gap.querySelector('small')!, r.lethal ? '穿门次数' : '追猎距离')
     set(
       gap.querySelector('b')!,
       r.lethal ? String(chase.gates) : Math.ceil(chase.gap) + ' m',
     )
-    gap.querySelector('div')!.hidden = r.lethal
-    gap.querySelector('i')!.style.transform = 'scaleX(' + chase.gap / 55 + ')'
-    burst.disabled = !ready
+    visible(gap.querySelector('div')!, !r.lethal)
+    if (!r.lethal)
+      gap.querySelector('i')!.style.transform =
+        'scaleX(' + Math.round(chase.gap * 2) / 110 + ')'
+    if (burst.disabled === ready) burst.disabled = !ready
     burst.classList.toggle('ready', ready)
     burst.style.setProperty(
       '--fill',
@@ -286,33 +309,27 @@ function ui() {
     set(get('combo'), r.combo > 1 ? '×' + r.combo + ' 连击' : '')
     for (const id of ['shield', 'boost', 'magnet'] as const) {
       const el = get(id)
-      el.hidden = r[id] <= r.time
+      visible(el, r[id] > r.time)
       if (!el.hidden)
         set(el.querySelector('b')!, Math.ceil(r[id] - r.time) + 's')
     }
-    notice.hidden = noticeUntil === 0 || r.time > noticeUntil
-    set(
-      hint,
-      ready && r.time < readyUntil
-        ? touch
-          ? '忍势已满 · 点影遁冲刺'
-          : '忍势已满 · 按 Shift 冲刺'
-        : !jumped && r.time < 2.7
-          ? touch
-            ? '轻触屏幕跳到另一侧'
-            : '点击或按空格换墙'
-          : r.time > 2.25 && r.time < 2.94 && save.games < 3
-            ? '等敌人靠近再跳 · 精准反击'
-            : '',
-    )
+    let showNotice = noticeUntil > 0 && r.time <= noticeUntil
     const wall = r.air ? 'air' : r.side === 1 ? 'right' : 'left'
     if (hud.dataset.wall !== wall) hud.dataset.wall = wall
     const gate = r.items.find((o) => o.kind === 'gate' && o.at > r.distance)
-    if (gate && gate.at - r.distance < r.speed * 0.96 && !r.powered) {
-      notice.hidden = true
-      set(hint, r.air || chase.gates >= 3 ? '' : '双门 · 光圈合拢时跳')
-    }
-    hint.hidden = !notice.hidden
+    let guide = ''
+    if (gate && gate.at - r.distance < r.speed * 1.15 && !r.powered) {
+      showNotice = false
+      if (!r.air && chase.gates < 3) guide = '光圈合拢时跳'
+    } else if (!jumped && r.time < 2.7)
+      guide = touch ? '轻触换墙' : '点击或空格换墙'
+    else if (ready && r.time < readyUntil)
+      guide = touch ? '点影遁冲刺' : '按 Shift 冲刺'
+    else if (save.games < 3 && r.height >= 49 && r.height < 57)
+      guide = '靠近飞鸦再起跳'
+    set(hint, guide)
+    visible(notice, showNotice)
+    visible(hint, !showNotice && !!guide)
     if (r.dead) show('caught')
   }
 }

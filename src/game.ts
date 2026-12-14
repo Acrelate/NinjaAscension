@@ -1,4 +1,5 @@
 import { Pursuit, zoneAt } from './pursuit'
+import { difficultyAt, opening, pace, stageAt, stages } from './climb'
 export type Side = -1 | 1
 export type Kind =
   | 'gate'
@@ -48,8 +49,6 @@ export const step = 1 / 120,
   edge = 186
 const center = 270
 const unitsPerMeter = 24
-const difficultyAt = (distance: number) =>
-  Math.min(1, distance / (220 * unitsPerMeter))
 export function randomFrom(seed: number) {
   return () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
@@ -84,6 +83,7 @@ export class Run {
   lastKill = -10
   shield = 0
   boost = 0
+  private boostedAt = -Infinity
   magnet = 0
   gateMiss: 'early' | 'late' | 'idle' = 'idle'
   private jumpedAt = -1
@@ -93,12 +93,12 @@ export class Run {
   private repeated = false
   private returnJumps = 0
   private nextBurst = 4
-  private nextGate = 3
+  private nextGate = 0
   private paired = false
   readonly lethal: boolean
   // The moving bars pulse once when they reach the player's apex line.
   get gateRadius() {
-    return this.lethal ? 80 : 111 - 19 * this.level
+    return opening(this.height, this.lethal)
   }
   get gateWindow() {
     return (Math.asin(this.gateRadius / edge) * flight) / Math.PI
@@ -121,16 +121,21 @@ export class Run {
     return 10 * this.height + 5 * this.coins + this.bonus
   }
   get level() {
-    return difficultyAt(this.distance)
+    return difficultyAt(this.distance / unitsPerMeter)
+  }
+  get stage() {
+    return stageAt(this.height)
   }
   get speed() {
-    const base = this.lethal ? 410 + this.level * 100 : 326 + this.level * 128
-    return this.powered
-      ? 540
-      : Math.min(
-          540,
-          base * (this.boost > this.time ? 1.15 : this.zone === 3 ? 1.12 : 1),
-        )
+    const base = pace(this.distance / unitsPerMeter, this.lethal)
+    const wind = Math.min(
+      1,
+      Math.max(
+        0,
+        Math.min(this.boost - this.time, this.time - this.boostedAt) / 0.4,
+      ),
+    )
+    return this.powered ? 540 : base * (1 + 0.15 * wind)
   }
   get progress() {
     return this.air ? 1 - this.air / flight : 0
@@ -147,7 +152,7 @@ export class Run {
   jump() {
     if (this.dead) return
     if (this.air) {
-      if (this.air <= 0.08) this.buffered = 1
+      if (this.air <= 0.11) this.buffered = 1
       return
     }
     this.air = flight
@@ -161,32 +166,41 @@ export class Run {
     while (this.next < this.distance + 1100) {
       const n = this.index++,
         at = this.next
-      const difficulty = difficultyAt(at)
+      const meters = at / unitsPerMeter
+      const difficulty = difficultyAt(meters)
+      const stage = stageAt(meters)
       // Reserve extra space on exit for landing then dodging either wall.
       // Paired gates always require two distinct, timed crossovers.
-      if (n >= this.nextGate && !this.returnJumps) {
+      if (stage >= 2 && n >= this.nextGate && !this.returnJumps) {
         this.items.push({ kind: 'gate', at, side: 1, x: center, phase: 0 })
         this.paired =
-          !this.paired &&
-          (this.lethal || at > 120 * unitsPerMeter) &&
-          this.rng() < 0.55
+          !this.paired && stage >= 4 && this.rng() < (stage === 5 ? 0.55 : 0.32)
         this.nextGate =
           n +
-          (this.paired ? 1 : (this.lethal ? 3 : 4) + Math.floor(this.rng() * 3))
-        this.next += this.paired ? 237 + this.rng() * 65 : 339 + this.rng() * 35
+          (this.paired
+            ? 1
+            : (stage === 2 ? 6 : this.lethal ? 3 : 4) +
+              Math.floor(this.rng() * 3))
+        this.next += this.paired
+          ? 237 + (1 - difficulty) * 145 + this.rng() * 65
+          : 339 + this.rng() * 35
         this.lastSide = this.rng() < 0.5 ? 1 : -1
         this.repeated = false
         continue
       }
       const returning = this.returnJumps > 0
-      const burst = n >= this.nextBurst && !returning
+      const burst =
+        stage >= 1 &&
+        n >= this.nextBurst &&
+        !returning &&
+        (stage !== 1 || meters + 15 < stages[2].start)
       const opposite: Side = this.lastSide === 1 ? -1 : 1
       const repeat =
         n > 2 &&
         !burst &&
         !returning &&
         !this.repeated &&
-        this.rng() < 0.46 - 0.08 * difficulty
+        this.rng() < (stage === 0 ? 0 : 0.3 + 0.08 * difficulty)
       const side = repeat ? this.lastSide : opposite
       this.lastSide = side
       this.repeated = repeat
@@ -214,8 +228,8 @@ export class Run {
       ]
       let kind: Kind
       if (n === 0 || burst || returning) kind = 'thorns'
-      else if (n === 1) kind = 'crow'
-      else if (n === 2) kind = 'wheel'
+      else if (stage === 0) kind = n === 2 ? 'crow' : 'thorns'
+      else if (stage === 1) kind = n % 2 ? 'wheel' : 'crow'
       else kind = pool[Math.floor(this.rng() * pool.length)]
       const zone = zoneAt(at / unitsPerMeter, this.seed)
       if (!burst && !returning) {
@@ -223,7 +237,7 @@ export class Run {
         if (zone === 4) kind = n % 2 ? 'guard' : 'wisp'
       }
       add(kind)
-      if (zone === 2 || (n >= 1 && n % 5 === 1)) {
+      if (zone === 2 || (stage >= 1 && n % 5 === 1)) {
         // Cross the centre just before contact to take the risky gold seal.
         add('seal', -12, side, center)
       }
@@ -260,23 +274,27 @@ export class Run {
         for (let i = 0; i < 3; i++) add('coin', -96 + i * 54, safe)
       }
       if (burst) {
-        this.returnJumps =
-          at >= 105 * unitsPerMeter && this.rng() < 0.65 ? 2 : 1
+        this.returnJumps = stage >= 3 && this.rng() < 0.65 * difficulty ? 2 : 1
         this.nextBurst = n + this.returnJumps + 3 + Math.floor(this.rng() * 3)
       } else if (returning) this.returnJumps--
       if (this.returnJumps) {
-        this.next += 246 - difficulty * 37 + this.rng() * 21
+        this.next += 335 - difficulty * 126 + this.rng() * 21
         continue
       }
-      if (n > 3 && n % 10 === 6) {
+      if (stage >= 2 && n % 10 === 6) {
         const powers = ['shield', 'magnet', 'boost'] as const
         add(powers[this.lethal ? 1 : Math.floor(this.rng() * 3)], 64, safe)
       }
-      if (zone !== 1 && !returning && n > 6 && this.rng() < difficulty * 0.32) {
+      if (
+        stage >= 3 &&
+        zone !== 1 &&
+        !returning &&
+        this.rng() < difficulty * 0.32
+      ) {
         add('guard', 110)
         this.next += 110
       }
-      this.next += 296 + this.rng() * 66 - 69 * difficulty
+      this.next += 390 + this.rng() * 56 - 163 * difficulty
     }
   }
   private collide(o: Item) {
@@ -305,6 +323,8 @@ export class Run {
     }
     if (o.kind === 'shield' || o.kind === 'magnet' || o.kind === 'boost') {
       if (Math.abs(dx) > 53 || Math.abs(dy) > 50) return false
+      if (o.kind === 'boost' && this.boost <= this.time)
+        this.boostedAt = this.time
       this[o.kind] = this.time + (o.kind === 'boost' ? 5 : 8)
       event(o.kind)
       return true

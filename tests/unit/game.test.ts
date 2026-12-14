@@ -19,9 +19,9 @@ it('climbs the same distance at different rendering rates', () => {
     const r = new Run()
     for (let i = 0; i < fps * 2; i++) r.advance(1 / fps)
     expect(Math.abs(r.time - 2)).toBeLessThanOrEqual(step + 0.0001)
-    expect(r.height).toBe(27)
-    expect(r.coins).toBe(5)
-    expect(r.score).toBe(295)
+    expect(r.height).toBe(20)
+    expect(r.coins).toBe(4)
+    expect(r.score).toBe(220)
   }
 })
 it('takes a hit then gets caught when idle', () => {
@@ -29,7 +29,7 @@ it('takes a hit then gets caught when idle', () => {
   for (let i = 0; i < 30; i++) r.advance(0.1)
   expect(r.chase.hits).toBe(1)
   expect(r.dead).toBe(false)
-  for (let i = 0; i < 26; i++) r.advance(0.1)
+  for (let i = 0; i < 44; i++) r.advance(0.1)
   expect(r.dead).toBe(true)
 })
 it('defeats a crow while airborne', () => {

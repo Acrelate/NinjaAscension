@@ -1,3 +1,4 @@
+import { drawStride, poses } from './stride'
 import type Phaser from 'phaser'
 
 // Source rectangles use the original atlas pixels. Preserve the body pivot
@@ -18,12 +19,14 @@ export function prepareActors(scene: Phaser.Scene) {
     .get('actors')
     .getSourceImage() as HTMLImageElement
   function pose(key: string, idx: number, width: number, hue = 0) {
-    const [x, y, w, h] = frames[idx]
-    const height = Math.round((width * h) / w)
+    const running = idx < 0
+    const [x, y, w, h] = frames[running ? 0 : idx]
+    const height = running ? width : Math.round((width * h) / w)
     const canvas = scene.textures.createCanvas(key, width, height)!
     const c = canvas.context
     c.imageSmoothingQuality = 'high'
-    c.drawImage(source, x, y, w, h, 0, 0, width, height)
+    if (running) drawStride(c, source, -idx - 1)
+    else c.drawImage(source, x, y, w, h, 0, 0, width, height)
 
     // Map just the red fabric, retaining the highlights on the armour.
     if (hue) {
@@ -43,16 +46,21 @@ export function prepareActors(scene: Phaser.Scene) {
     }
     c.globalCompositeOperation = 'destination-over'
     c.shadowColor = idx >= 6 || key === 'guard' ? '#ff2841' : '#adfaff'
-    c.shadowBlur = 6
+    c.shadowBlur = running ? 3 : 6
     c.drawImage(c.canvas, 0, 0)
     canvas.refresh()
   }
-  const widths = [124, 101, 124, 110, 101, 158]
   for (let i = 0; i < 3; i++) {
-    widths.forEach((w, j) => pose('hero' + i + j, j, w, i))
+    pose('hero' + i + 4, 4, 93, i)
+    pose('hero' + i + 5, 5, 137, i)
   }
   pose('crow0', 6, 101)
   pose('crow1', 7, 101)
   pose('wisp', 8, 103)
   pose('guard', 0, 119, 2)
+  return (skin: number) => {
+    if (scene.textures.exists('step' + skin + '-0')) return
+    for (let i = 0; i < poses; i++)
+      pose('step' + skin + '-' + i, -1 - i, 132, skin)
+  }
 }

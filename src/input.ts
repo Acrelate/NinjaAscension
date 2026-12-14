@@ -13,7 +13,7 @@ export function keyboard(code: string, repeat: boolean): Action | undefined {
       return 'enter'
   }
 }
-export function listen(canvas: HTMLElement, send: (action: Action) => void) {
+export function listen(surface: HTMLElement, send: (action: Action) => void) {
   window.addEventListener('keydown', (e) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return
     if (e.target instanceof HTMLButtonElement && e.code !== 'Escape') return
@@ -23,7 +23,8 @@ export function listen(canvas: HTMLElement, send: (action: Action) => void) {
       send(action)
     }
   })
-  canvas.addEventListener('pointerdown', (e) => {
+  surface.addEventListener('pointerdown', (e) => {
+    if ((e.target as Element).closest('button,.veil')) return
     if (e.button === 0 && e.isPrimary) {
       e.preventDefault()
       send('jump')

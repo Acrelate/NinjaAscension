@@ -16,8 +16,8 @@ const orders = [
   [4, 3, 2],
 ]
 export function zoneAt(height: number, seed: number) {
-  if (height < 85) return 0
-  const sector = Math.floor((height - 85) / 65)
+  if (height < 260) return 0
+  const sector = Math.floor((height - 260) / 90)
   const slot = sector % 4
   if (!slot) return 1
   const order = ((seed >>> 0) + Math.floor(sector / 4) * 5) % orders.length
@@ -33,6 +33,7 @@ export class Pursuit {
   charge = 0
   until = 0
   invulnerable = 0
+  lastHit = -Infinity
   hits = 0
   perfects = 0
   counters = 0
@@ -53,7 +54,10 @@ export class Pursuit {
     // Pressure alone cannot consume the last escape window. Even a player
     // without energy always has a route through the next obstacle.
     const drain = delta * (zone === 3 ? 0.039 : 0.022)
-    this.gap = Math.max(Math.min(6, this.gap), this.gap - drain)
+    this.gap = Math.max(
+      Math.min(this.hits ? 6 : 34, this.gap),
+      this.gap - drain,
+    )
   }
   gain(meters: number, energy: number, time: number) {
     this.gap = Math.min(55, this.gap + meters)
@@ -61,6 +65,7 @@ export class Pursuit {
   }
   hit(time: number, lethal = false) {
     this.hits++
+    this.lastHit = time
     this.gap = lethal ? 0 : Math.max(0, this.gap - hitCost)
     this.charge = Math.max(0, this.charge - 25)
     this.invulnerable = time + 0.42

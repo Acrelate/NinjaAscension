@@ -1,6 +1,6 @@
 import type { Signal } from './game'
 const tones: Record<
-  Signal | 'click' | 'record' | 'gate' | 'alarm' | 'pulse' | 'ready',
+  Signal | 'bite' | 'click' | 'record' | 'gate' | 'alarm' | 'pulse' | 'ready',
   number[]
 > = {
   thread: [135, 270, 541, 1080],
@@ -10,7 +10,8 @@ const tones: Record<
   wave: [110, 165, 220],
   seal: [880, 1320, 1760],
   smash: [172, 480, 960],
-  caught: [230, 185, 130, 98, 61, 46],
+  caught: [145, 110, 87, 69, 56, 42],
+  bite: [170, 83, 62],
   gate: [880, 660, 440],
   alarm: [180, 120],
   pulse: [85, 60],
@@ -120,14 +121,18 @@ export class Sound {
     tones[id].forEach((f, i) => {
       const osc = ctx.createOscillator(),
         gain = ctx.createGain()
-      const start = ctx.currentTime + i * (id === 'record' ? 0.11 : 0.051)
+      const start =
+        ctx.currentTime +
+        i * (id === 'bite' ? 0.009 : id === 'record' ? 0.11 : 0.051)
       const end =
         start +
         (id === 'land'
           ? 0.055
-          : id === 'caught' || id === 'burst'
-            ? 0.38
-            : 0.14)
+          : id === 'bite'
+            ? 0.42
+            : id === 'caught' || id === 'burst'
+              ? 0.38
+              : 0.14)
       osc.type =
         id === 'hit' ||
         id === 'land' ||
@@ -137,17 +142,23 @@ export class Sound {
           ? 'triangle'
           : 'sine'
       osc.frequency.value = f
+      if (id === 'bite') {
+        osc.type = 'triangle'
+        osc.frequency.exponentialRampToValueAtTime(f * 0.28, end)
+      }
       if (id === 'jump')
         osc.frequency.exponentialRampToValueAtTime(f * 1.4, end)
       gain.gain.setValueAtTime(0.001, start)
       gain.gain.exponentialRampToValueAtTime(
-        id === 'coin'
-          ? 0.032
-          : id === 'pulse'
-            ? 0.22
-            : id === 'jump' || id === 'land'
-              ? 0.064
-              : 0.12,
+        id === 'bite'
+          ? 0.26
+          : id === 'coin'
+            ? 0.032
+            : id === 'pulse'
+              ? 0.22
+              : id === 'jump' || id === 'land'
+                ? 0.064
+                : 0.12,
         start + 0.008,
       )
       gain.gain.exponentialRampToValueAtTime(0.0001, end)

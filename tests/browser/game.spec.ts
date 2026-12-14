@@ -102,3 +102,29 @@ test('lethal mode ends on the first hit and keeps its own record', async ({
   await page.click('#mode')
   await expect(page.locator('.best strong')).toHaveText('0 m')
 })
+test('play outside the canvas, reserve the skill button, and keep controls reachable', async ({
+  page,
+  isMobile,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await page.goto('./')
+  await page.click('#start')
+  const tap = (x: number, y: number) =>
+    isMobile ? page.touchscreen.tap(x, y) : page.mouse.click(x, y)
+  const burst = await page.locator('#burst').boundingBox()
+  expect(burst!.width).toBeGreaterThanOrEqual(44)
+  await tap(burst!.x + burst!.width / 2, burst!.y + burst!.height / 2)
+  await expect(page.locator('#hud')).toHaveAttribute('data-wall', 'left')
+  await tap(160, 772)
+  await expect(page.locator('#hud')).toHaveAttribute('data-wall', 'right')
+  await page.setViewportSize({ width: 800, height: 360 })
+  for (const id of ['#pause', '#burst']) {
+    const b = (await page.locator(id).boundingBox())!
+    expect(b.width).toBeGreaterThanOrEqual(44)
+    expect(b.height).toBeGreaterThanOrEqual(44)
+    expect(b.x + b.width).toBeLessThanOrEqual(800)
+    expect(b.y + b.height).toBeLessThanOrEqual(360)
+  }
+  await tap(120, 220)
+  await expect(page.locator('#hud')).toHaveAttribute('data-wall', 'left')
+})

@@ -48,10 +48,10 @@ it('needs full charge, breaks a laser and ends after 1.15s', () => {
 })
 it('varies sectors and never repeats a theme within a circuit', () => {
   const route = (seed: number) =>
-    [85, 150, 215, 280].map((m) => zoneAt(m, seed))
+    [260, 350, 440, 530].map((m) => zoneAt(m, seed))
   expect(new Set(route(0)).size).toBe(4)
   expect(route(0)).not.toEqual(route(1))
-  expect(zoneAt(84, 3)).toBe(0)
+  expect(zoneAt(259, 3)).toBe(0)
 })
 it('sustained frantic tapping costs distance but never causes unavoidable death', () => {
   const r = new Run(1)
@@ -60,8 +60,10 @@ it('sustained frantic tapping costs distance but never causes unavoidable death'
   expect(r.chase.jump(0.8)).toBe(true)
   expect(r.chase.gap).toBe(45)
   r.chase.advance(5000, 3, 12)
-  expect(r.chase.gap).toBe(6)
+  expect(r.chase.gap).toBe(34)
   r.chase.hit(12)
+  expect(r.chase.gap).toBe(2)
+  r.chase.hit(13)
   expect(r.chase.gap).toBe(0)
 })
 it('can reel back a dangerous gap by taking a midair seal', () => {
