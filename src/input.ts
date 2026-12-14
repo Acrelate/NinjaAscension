@@ -1,7 +1,10 @@
-export type Action = 'jump' | 'pause' | 'enter'
+export type Action = 'jump' | 'pause' | 'enter' | 'burst'
 export function keyboard(code: string, repeat: boolean): Action | undefined {
   if (repeat) return
   switch (code) {
+    case 'ShiftLeft':
+    case 'ShiftRight':
+      return 'burst'
     case 'Space':
       return 'jump'
     case 'Escape':

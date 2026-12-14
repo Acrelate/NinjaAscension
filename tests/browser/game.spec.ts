@@ -19,6 +19,13 @@ test('wall jump, pause, resume, loss, restart, home', async ({
   await expect(page.locator('#hud')).toHaveAttribute('data-wall', 'right')
   await page.click('#pause')
   await page.click('#resume')
+  // Return to the opening lane so this test doesn't collect the random
+  // shield on the right. Check that the first mistake is recoverable.
+  if (isMobile) await canvas.tap()
+  else await page.keyboard.press('Space')
+  await expect(page.locator('#hud')).toHaveAttribute('data-wall', 'left')
+  await expect(page.locator('#arena')).toHaveClass(/danger/, { timeout: 9000 })
+  await expect(page.locator('#pause')).toBeVisible()
   await expect(page.locator('#back')).toBeVisible({ timeout: 15000 })
   await expect(page.locator('.record')).toBeVisible()
   await page.click('#start')

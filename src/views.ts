@@ -19,7 +19,7 @@ export function home(s: Save) {
  <div class="buttons">${volume(s)}${btn('settings', '游戏设置', 'gear')}${document.fullscreenEnabled ? btn('full', '切换全屏', document.fullscreenElement ? 'exit' : 'full') : ''}</div>
  </div>
  <div class="splash">
-  <h1><img class="logo" src="./assets/logo.webp" alt="Ninja Ascension"><span>忍者攀升</span></h1>
+  <h1><img class="logo" src="./assets/logo.webp" alt="Ninja Ascension"><span>天穹追猎</span></h1>
   <div class="hero skin${s.skin}"><img alt="${skins[s.skin].name}" src="./assets/hero.webp"></div>
   <div class="actions">
     ${start('开始游戏')}
@@ -68,6 +68,8 @@ export function settings(s: Save) {
  <button class="setting" id="motion">动态特效 <b>${s.motion ? '开启' : '关闭'}</b></button>
  <h3>游玩指南</h3>
  <p>点击游戏区域或按空格换墙。跳跃中撞击敌人得分，避开红刺和齿轮。5 秒内连续击败敌人，最高得分 ×3。</p>
+ <p>追猎者在身后！受击损失 26 米，距离归零就会被抓住。盲目连跳会让它逼近。贴着陷阱换墙、在敌人亮出金圈时反击，或抢空中的金印，能攒忍势并拉开距离。</p>
+ <p>忍势满后按 Shift 或点右下角影遁，2.4 秒内无敌冲刺。激光虚线会变为实线，提前换墙！</p>
  <p>每米 10 分，每枚金币 5 分。击败飞鸦得 50 分，其他敌人 100 分。</p>
  <div class="guide">${icons.shield}护盾 ${icons.boost}加速 ${icons.magnet}磁铁</div>
  <p>Enter 开始或重玩，Esc 暂停或继续。进度仅保存在此浏览器中。</p>`,
@@ -85,7 +87,13 @@ export function paused(s: Save) {
 }
 export function results(s: Save, r: Run, unlocked: string[], best: boolean) {
   const reason =
-    r.cause === 'thorns' ? '红刺' : r.cause === 'wheel' ? '齿轮' : '敌人'
+    r.cause === 'laser'
+      ? '激光'
+      : r.cause === 'thorns'
+        ? '红刺'
+        : r.cause === 'wheel'
+          ? '齿轮'
+          : '敌人'
   return panel(
     best ? '新纪录！' : '本局结算',
     `
@@ -99,7 +107,9 @@ export function results(s: Save, r: Run, unlocked: string[], best: boolean) {
  ]
    .map(([k, v]) => `<div><strong>${v}</strong>${k}</div>`)
    .join('')}</div>
- <div class="tip">${reason === '敌人' ? '贴墙撞到了敌人，跳起来就能击败它！' : '遇到' + reason + '，沿金币弧线提前换墙。'}</div>
+ <div class="tricks">极限闪避 ${r.chase.perfects} · 精准反击 ${r.chase.counters} · 影遁 ${r.chase.bursts}</div>
+ <div class="tip">${reason}让追猎者追上了你。<br>${r.chase.charge === 100 ? '忍势已满时，按 Shift 或点影遁可脱险。' : reason === '敌人' ? '看到惊叹号，等敌人扑近再起跳反击。' : reason === '激光' ? '虚线亮起就准备跳到另一侧。' : '沿着金币弧线换墙，连续红刺要折返。'}</div>
+ <div class="goal">${s.best > r.height ? '再爬 ' + (s.best - r.height + 1) + ' 米就能破纪录' : '下一目标 · ' + (Math.floor(r.height / 50) + 1) * 50 + ' 米'}</div>
  ${unlocked.length ? `<p class="earned">${unlocked.join(' ')}</p>` : ''}
  ${start('再来一次')}${back}`,
     false,
@@ -108,4 +118,7 @@ export function results(s: Save, r: Run, unlocked: string[], best: boolean) {
 export const hudView = `<div class="meter"><strong id="height"></strong><small id="score"></small></div>
  <div id="coins">${icons.coin}<b></b></div>${btn('pause', '暂停', 'pause')}
  <div id="combo"></div><div id="powers">${(['shield', 'boost', 'magnet'] as const).map((k) => `<span id="${k}">${icons[k]}<b></b></span>`).join('')}</div>
+ <div id="zone"></div>
+ <div id="gap"><small>追猎距离</small><b></b><div><i></i></div></div>
+ <button id="burst" aria-label="影遁爆发" title="影遁 · Shift"><span>影遁<small></small></span></button>
  <div id="hint"></div><div id="notice"></div>`

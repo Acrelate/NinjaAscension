@@ -1,6 +1,7 @@
 import Phaser from 'phaser'
 import './style.css'
 import { listen } from './input'
+import { zones } from './pursuit'
 import { Climb } from './scene'
 import { sound } from './sound'
 import { finish, readSave, writeSave, skins } from './save'
@@ -26,6 +27,7 @@ type State =
   | 'playing'
   | 'pause'
   | 'results'
+  | 'caught'
   | 'settings'
   | 'skins'
   | 'medals'
@@ -46,6 +48,12 @@ function show(s: State) {
   get('app').classList.toggle('in-game', !menu)
   get('petals').hidden = !save.motion
   get('app').classList.toggle('still', !save.motion)
+  if (s === 'caught') {
+    setTimeout(() => {
+      if (state === 'caught') show('results')
+    }, 510)
+    return
+  }
   if (s === 'results') {
     const best = scene.run.height > save.best
     const unlocks = finish(save, scene.run)
@@ -82,7 +90,8 @@ function start() {
 function togglePause() {
   if (state === 'playing') show('pause')
   else if (state === 'pause') show('playing')
-  else if (state !== 'menu' && state !== 'results') show('menu')
+  else if (state !== 'menu' && state !== 'results' && state !== 'caught')
+    show('menu')
 }
 async function fullscreen() {
   try {
@@ -94,6 +103,7 @@ async function fullscreen() {
 }
 function events() {
   listen(scene.game.canvas, (action) => {
+    if (action === 'burst' && state === 'playing') scene.run.burst()
     if (action === 'jump' && state === 'playing') scene.run.jump()
     if (action === 'pause') togglePause()
     if (
@@ -119,6 +129,9 @@ function events() {
       return
     }
     switch (button.id) {
+      case 'burst':
+        if (state === 'playing') scene.run.burst()
+        break
       case 'start':
         start()
         break
@@ -187,16 +200,71 @@ function ui() {
       magnet: '金币磁铁',
       blocked: '护盾抵挡！',
       break: '连击中断',
-      defeat: '击败！',
+      defeat: '击破！',
+      rush: '连跳过快 · 追猎逼近',
+      hit: '受击  −26 m',
+      caught: '深渊吞噬',
+      perfect: '极限闪避  +150',
+      counter: '精准反击  +200',
+      burst: '影遁爆发！',
+      wave: zones[scene.run.zone],
+      seal: '金印  +250',
+      smash: '击碎  +100',
     }
     const msg = messages[id]
     if (msg) {
       notice.textContent = msg
-      noticeUntil = scene.run.time + 0.72
+      notice.dataset.signal = id
+      if (save.motion)
+        notice.animate(
+          [
+            { scale: '1.45', opacity: 0.6 },
+            { scale: '.93', opacity: 1 },
+            { scale: '1' },
+          ],
+          { duration: 210 },
+        )
+      noticeUntil = scene.run.time + (id === 'wave' ? 1.1 : 0.67)
     }
   }
+  const gap = get('gap'),
+    burst = get('burst') as HTMLButtonElement,
+    zone = get('zone')
+  let readyUntil = 0
+  const touch = matchMedia('(pointer: coarse)').matches
   scene.renderHud = () => {
     const r = scene.run
+    const chase = r.chase
+    const ready = chase.charge === 100
+    if (ready && !burst.classList.contains('ready')) {
+      sound.play('ready')
+      readyUntil = r.time + 1.8
+    }
+    const danger = chase.gap < 18
+    if (arena.dataset.zone !== String(r.zone))
+      arena.dataset.zone = String(r.zone)
+    arena.classList.toggle('danger', danger)
+    arena.classList.toggle('powered', r.powered)
+    set(zone, zones[r.zone])
+    set(gap.querySelector('b')!, Math.ceil(chase.gap) + ' m')
+    gap.querySelector('i')!.style.transform = 'scaleX(' + chase.gap / 55 + ')'
+    burst.disabled = !ready
+    burst.classList.toggle('ready', ready)
+    burst.style.setProperty(
+      '--fill',
+      (r.powered ? (chase.until - r.time) / 2.4 : chase.charge / 100) * 360 +
+        'deg',
+    )
+    set(
+      burst.querySelector('small')!,
+      r.powered
+        ? (chase.until - r.time).toFixed(1) + 's'
+        : ready
+          ? touch
+            ? '点按'
+            : 'Shift'
+          : chase.charge + '%',
+    )
     set(get('height'), r.height + ' m')
     set(get('score'), r.score.toLocaleString() + ' 分')
     set(coins, String(r.coins))
@@ -210,17 +278,22 @@ function ui() {
     notice.hidden = noticeUntil === 0 || r.time > noticeUntil
     set(
       hint,
-      !jumped && r.time < 3.6
-        ? matchMedia('(pointer:coarse)').matches
-          ? '轻触屏幕跳到另一侧'
-          : '点击或按空格换墙'
-        : r.time > 3.8 && r.time < 5.5 && save.games < 3
-          ? '跳跃中可击败敌人'
-          : '',
+      ready && r.time < readyUntil
+        ? touch
+          ? '忍势已满 · 点影遁冲刺'
+          : '忍势已满 · 按 Shift 冲刺'
+        : !jumped && r.time < 2.7
+          ? touch
+            ? '轻触屏幕跳到另一侧'
+            : '点击或按空格换墙'
+          : r.time > 3.05 && r.time < 4.05 && save.games < 3
+            ? '等敌人靠近再跳 · 精准反击'
+            : '',
     )
     const wall = r.air ? 'air' : r.side === 1 ? 'right' : 'left'
     if (hud.dataset.wall !== wall) hud.dataset.wall = wall
-    if (r.dead) show('results')
+    hint.hidden = !notice.hidden
+    if (r.dead) show('caught')
   }
 }
 scene.ready = () => {

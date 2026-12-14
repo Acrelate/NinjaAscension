@@ -1,6 +1,6 @@
 import { it, expect } from 'vitest'
 import { Run, type Kind } from '../../src/game'
-const dangers = new Set(['thorns', 'crow', 'guard', 'wheel', 'wisp'])
+const dangers = new Set(['thorns', 'crow', 'guard', 'wheel', 'wisp', 'laser'])
 it('finds a playable path on 10,000 seeds across speeds without relying on shields', () => {
   for (let seed = 0; seed < 10000; seed++) {
     const r = new Run(seed)
@@ -26,7 +26,7 @@ it('finds a playable path on 10,000 seeds across speeds without relying on shiel
         r.jump()
       r.tick()
       r.shield = 0
-      if (r.dead)
+      if (r.dead || r.chase.hits)
         throw new Error('unreachable seed ' + seed + ' at ' + r.distance)
     }
   }
@@ -41,8 +41,10 @@ it('expires the magnet and acceleration, and consumes a shield exactly once', ()
   for (const kind of ['boost', 'magnet', 'shield'] as const) {
     const r = near(kind)
     expect(r[kind]).toBeGreaterThan(0)
-    if (kind === 'boost') expect(r.speed).toBeGreaterThan(245)
+    if (kind === 'boost')
+      expect(r.speed).toBeCloseTo((252 + 98 * r.level) * 1.25)
     if (kind === 'shield') {
+      expect(r.shield - r.time).toBeCloseTo(8, 10)
       r.items = [{ at: 2, side: -1, x: r.x, kind: 'wheel', phase: 0 }]
       r.tick()
       expect(r.dead).toBe(false)
@@ -89,10 +91,69 @@ it('bounds live items while climbing for 30 simulated minutes', () => {
     )
       r.jump()
     r.tick()
-    if (r.dead) throw new Error('route blocked at ' + r.distance)
+    if (r.dead || r.chase.hits)
+      throw new Error('route blocked at ' + r.distance)
     peak = Math.max(peak, r.items.length)
   }
   expect(r.height).toBeGreaterThan(20000)
   expect(peak).toBeLessThan(50)
   expect(r.speed).toBeLessThanOrEqual(437.5)
+})
+
+it('makes the first 100m require repeated changes and introduces a switchback', () => {
+  for (let seed = 0; seed < 100; seed++) {
+    const r = new Run(seed)
+    r.distance = 100 * 24
+    r.spawn()
+    const rows = r.items.filter(
+      (o) => dangers.has(o.kind) && o.at <= r.distance,
+    )
+    expect(rows.slice(0, 5).map((o) => o.side)).toEqual([-1, 1, -1, 1, -1])
+    expect(rows.slice(3, 5).map((o) => o.kind)).toEqual(['thorns', 'thorns'])
+    expect(rows[4].at - rows[3].at).toBeLessThan(255)
+  }
+})
+it('ramps up during the first 300m and preserves the boost cap', () => {
+  const r = new Run(0)
+  const caveIn = new Run(1)
+  caveIn.distance = 150 * 24
+  expect(caveIn.zone).toBe(3)
+  expect(caveIn.speed).toBeCloseTo(301 * 1.14)
+  expect(r.speed).toBe(252)
+  r.distance = 150 * 24
+  expect(r.speed).toBe(301)
+  r.distance = 300 * 24
+  expect(r.speed).toBe(350)
+  r.distance *= 10
+  r.boost = 5
+  expect(r.speed).toBe(437.5)
+})
+it('keeps triple switchbacks playable throughout the boosted late game', () => {
+  const r = new Run(99)
+  r.items = []
+  r.distance = 7200
+  r.next = 7600
+  r.index = 20
+  r.boost = 100
+  let count = 0
+  for (let i = 0; i < 120 * 60; i++) {
+    if (
+      !r.air &&
+      r.items.some(
+        (o) =>
+          dangers.has(o.kind) &&
+          o.side === r.side &&
+          o.at > r.distance &&
+          o.at - r.distance <= 170,
+      )
+    ) {
+      r.jump()
+      count++
+    }
+    r.tick()
+    r.boost = 100
+    r.shield = 0
+    if (r.dead || r.chase.hits) throw new Error('blocked at ' + r.height)
+  }
+  expect(count).toBeGreaterThan(70)
 })

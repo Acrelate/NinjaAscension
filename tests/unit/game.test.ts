@@ -19,14 +19,17 @@ it('climbs the same distance at different rendering rates', () => {
     const r = new Run()
     for (let i = 0; i < fps * 2; i++) r.advance(1 / fps)
     expect(Math.abs(r.time - 2)).toBeLessThanOrEqual(step + 0.0001)
-    expect(r.height).toBe(17)
+    expect(r.height).toBe(21)
     expect(r.coins).toBe(4)
-    expect(r.score).toBe(190)
+    expect(r.score).toBe(230)
   }
 })
-it('cannot survive the first wall hazard without jumping', () => {
+it('takes a hit then gets caught when idle', () => {
   const r = new Run()
   for (let i = 0; i < 40; i++) r.advance(0.1)
+  expect(r.chase.hits).toBe(1)
+  expect(r.dead).toBe(false)
+  for (let i = 0; i < 26; i++) r.advance(0.1)
   expect(r.dead).toBe(true)
 })
 it('defeats a crow while airborne', () => {
