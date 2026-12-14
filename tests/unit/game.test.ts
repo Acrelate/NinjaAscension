@@ -18,7 +18,7 @@ it('climbs the same distance at different rendering rates',()=>{
  for(let i=0;i<fps*2;i++)r.advance(1/fps)
  expect(Math.abs(r.time-2)).toBeLessThanOrEqual(step+.0001)
  expect(r.height).toBe(17)
- expect(r.score).toBe(170)
+ expect(r.coins).toBe(4);expect(r.score).toBe(190)
  }
 })
 it('cannot survive the first wall hazard without jumping',()=>{

@@ -1,12 +1,19 @@
 import Phaser from 'phaser'
 import {Run,ground} from './game'
-import {ninja,spikes,crow,wall} from './sprites'
+import {ninja,spikes,crow,wall,icons} from './sprites'
+import {sound} from './sound'
+import type {Signal} from './game'
 export class Climb extends Phaser.Scene {
  run = new Run()
  playing=false
  hero!:Phaser.GameObjects.Image
  walls:Phaser.GameObjects.TileSprite[]=[]
  pool:Phaser.GameObjects.Image[]=[]
+ halo!:Phaser.GameObjects.Arc
+ flashes!:Phaser.GameObjects.Particles.ParticleEmitter
+ streaks!:Phaser.GameObjects.Particles.ParticleEmitter
+ landAt=-1
+ notify:(event:Signal)=>void=()=>{}
  ready=()=>{}
  renderHud=()=>{}
  preload(){
@@ -15,14 +22,29 @@ export class Climb extends Phaser.Scene {
    add('thorns',spikes)
    add('crow0',crow(0));add('crow1',crow(1))
    add('wall',wall)
+   for(const [id,src] of Object.entries(icons))add(id,src)
  }
  create(){
    for(const x of [28,512])this.walls.push(this.add.tileSprite(x,480,56,960,'wall').setFlipX(x>270))
    this.hero=this.add.image(0,0,'hero0').setDepth(4)
+   this.halo=this.add.circle(0,0,50,0x83ffff,.22).setStrokeStyle(4,0xffffff,.95).setDepth(3)
+   this.flashes=this.add.particles(0,0,'spark',{emitting:false,lifespan:410,speed:{min:70,max:265},scale:{start:1.3,end:0},gravityY:280,maxParticles:80}).setDepth(6)
+   this.streaks=this.add.particles(0,0,'spark',{emitting:false,lifespan:205,speed:18,scale:{start:1,end:0},maxParticles:30}).setDepth(2)
+   this.draw()
    this.ready()
  }
  startRun(){
    this.run=new Run()
+   this.landAt=-1
+   this.flashes.killAll();this.streaks.killAll()
+   this.run.onSignal=(id,x,y)=>{
+     sound.play(id)
+     this.notify(id)
+     if(id==='land')this.landAt=this.run.time
+     if(id==='hit'||id==='blocked')this.cameras.main.shake(140,.009)
+     this.flashes.setParticleTint(id==='hit'?0xff413a:id==='coin'||id==='defeat'?0xffc233:0xffffff)
+     this.flashes.explode(id==='coin'?5:id==='land'?7:13,x,y)
+   }
    this.playing=true
    this.draw()
  }
@@ -41,10 +63,16 @@ export class Climb extends Phaser.Scene {
      const texture=item.kind==='crow'?'crow'+(Math.floor(r.time*7)%2):item.kind
      const sprite=this.pool[i]??=this.add.image(0,0,texture)
      sprite.setTexture(texture).setVisible(true).setFlipX(item.side>0)
+       .setAngle(item.kind==='wheel'?r.time*220:0)
+       .setScale(item.kind==='coin'?.42+.55*Math.abs(Math.cos(r.time*4+item.at/190)):item.kind==='guard'?.85:1,item.kind==='guard'?.85:1)
        .setPosition(item.x,ground+r.distance-item.at)
    }
    const frame=r.air?4:Math.floor(r.distance/16)%4
-   this.hero.setTexture('hero'+frame).setScale(.88).setFlipX(r.side>0)
+   const squash=Math.max(0,.13-r.time+this.landAt)
+   this.halo.setPosition(r.x,r.y).setVisible(r.shield>r.time||r.air>0).setFillStyle(r.shield>r.time?0x12ccff:0xffbe27,.25)
+    .setStrokeStyle(4,r.shield>r.time?0x39d6ff:0xfffcde)
+   if(r.air||r.boost>r.time)this.streaks.emitParticleAt(r.x,r.y+16,2)
+   this.hero.setTexture('hero'+frame).setScale(.88+squash,.88-squash).setFlipX(r.side>0)
      .setPosition(r.x,r.y+(r.air?0:3*Math.cos(r.distance/9)))
      .setAngle(r.air?-r.side*(360*r.progress):r.side*18)
  }

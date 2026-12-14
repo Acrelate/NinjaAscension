@@ -51,3 +51,28 @@ export const wall=svg(56,480,`
  <path stroke="#799999" stroke-width="4" d="M0 19H51"/>
  <circle cx="37" cy="31" r="6" fill="#ffa440"/>
  <path stroke="#fa9d57" stroke-width="2" d="M29 58V85M39 88V108"/></g>`).join('')}`)
+
+function charm(color:string,mark:string){
+ return svg(62,62,`<circle cx="31" cy="31" r="29" fill="${color}"/>
+ <circle cx="31" cy="31" r="24" fill="none" stroke="#fffcda" stroke-width="2"/>
+ <path d="${mark}" fill="#fff5ce" stroke-width="2"/>`)
+}
+export const icons={
+ coin:svg(42,42,`<circle cx="21" cy="21" r="19" fill="#ffce17" stroke="#b35b10"/>
+ <circle cx="21" cy="21" r="13" fill="#ff9800" stroke="#fff394" stroke-width="2"/>
+ <path d="M21 10L29 21L21 32L13 21Z" fill="#fff690" stroke="none"/>
+ <path d="M6 15Q9 7 18 5" fill="none" stroke="#fff"/>`),
+ shield:charm('#19bdef','M31 13L47 19Q47 42 31 50Q15 42 15 19Z'),
+ magnet:charm('#e13691','M15 17H26V34Q31 42 36 34V17H47V34C47 54 15 54 15 34Z'),
+ boost:charm('#ff9619','M34 10L15 35H28L24 52L48 24H35L42 10Z'),
+ guard:ninja(2,'#ffd468','#852355'),
+ wheel:svg(88,88,`
+ <g transform="translate(44 44)">
+ ${Array.from({length:10},(_,i)=>`<path transform="rotate(${36*i})" fill="#f83c36" d="M-12 -22L-3 -42L11 -20Z"/>`).join('')}
+ <circle r="28" fill="#492039"/><circle r="19" fill="#f54236" stroke="#ffaf46"/>
+ <g transform="scale(2)" fill="#fff4ad">${star}</g></g>`),
+ wisp:svg(78,90,`<path d="M34 3Q34 26 62 31Q62 18 55 13C111 92 5 113 4 57Q2 31 34 3" fill="#9347cb"/>
+ <path fill="#f1b8ff" d="M38 31Q38 46 56 47C83 86 0 93 18 50Z"/>
+ <path d="M22 52L32 57M55 52L45 57" stroke-width="6"/>`),
+ spark:svg(20,20,`<g transform="translate(10 10)" fill="#fff7c4" stroke="none">${star}</g>`)
+}
