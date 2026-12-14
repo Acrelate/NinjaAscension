@@ -1,48 +1,129 @@
 import Phaser from 'phaser'
 import './style.css'
 import {listen} from './input'
-import {sound} from './sound'
 import {Climb} from './scene'
+import {sound} from './sound'
+import {finish,readSave,writeSave,skins} from './save'
+import {home,paused,results,settings,characters,achievements,hudView} from './views'
+const get=(id:string)=>document.getElementById(id)!
 const scene=new Climb()
-const hud=document.querySelector<HTMLElement>('#hud')!
-const overlay=document.querySelector<HTMLElement>('#overlay')!
-const arena=document.querySelector<HTMLElement>('#arena')!
-type State='menu'|'playing'|'pause'|'results'
+const hud=get('hud'),overlay=get('overlay'),arena=get('arena')
+const save=readSave()
+sound.enabled=save.sound
+type State='menu'|'playing'|'pause'|'results'|'settings'|'skins'|'medals'
 let state:State='menu'
-function show(s:State){
- state=s;scene.playing=s==='playing'
- arena.hidden=s==='menu'
- overlay.innerHTML=s==='menu'?'<section>Ninja Ascension<button id="start">开始游戏</button></section>':s==='playing'?'':`<section>${s==='pause'?'<button id="resume">继续游戏</button>':'本局高度 '+scene.run.height+' m'}<button id="start">再来一次</button><button id="back">返回首页</button></section>`
+let jumped=false
+let noticeUntil=0
+let canReplayAt=0
+function persist(){
+ get('storage').hidden=writeSave(save)
 }
-function start(){sound.unlock();scene.startRun();show('playing')}
-scene.ready=()=>{
- show('menu')
+function show(s:State){
+ state=s
+ scene.playing=s==='playing'
+ const menu=['menu','settings','skins','medals'].includes(s)
+ arena.hidden=menu
+ get('app').classList.toggle('in-game',!menu)
+ get('petals').hidden=!save.motion
+ get('app').classList.toggle('still',!save.motion)
+ if(s==='results'){
+  const best=scene.run.height>save.best
+  const unlocks=finish(save,scene.run)
+  persist()
+  canReplayAt=performance.now()+320
+  overlay.innerHTML=results(save,scene.run,unlocks,best)
+  if(best)setTimeout(()=>{if(state==='results')sound.play('record')},340)
+ }else if(menu){
+  overlay.innerHTML=home(save)+(s==='skins'?characters(save):s==='medals'?achievements(save):s==='settings'?settings(save):'')
+  if(s!=='menu')overlay.querySelector('.home')!.setAttribute('inert','')
+ }else overlay.innerHTML=s==='pause'?paused(save):''
+}
+function start(){
+ sound.unlock()
+ jumped=false
+ noticeUntil=0
+ scene.skin=save.skin;scene.motion=save.motion
+ scene.startRun()
+ show('playing')
+ scene.renderHud()
+}
+function togglePause(){
+ if(state==='playing')show('pause')
+ else if(state==='pause')show('playing')
+ else if(state!=='menu'&&state!=='results')show('menu')
+}
+async function fullscreen(){
+ try{
+  if(document.fullscreenElement)await document.exitFullscreen()
+  else await document.documentElement.requestFullscreen()
+ }catch{get('full')?.setAttribute('title','此浏览器暂不支持全屏')}
+}
+function events(){
  listen(scene.game.canvas,action=>{
    if(action==='jump'&&state==='playing')scene.run.jump()
-   if(action==='pause'){
-     if(state==='playing')show('pause')
-     else if(state==='pause')show('playing')
-   }
-   if(action==='enter'&&(state==='menu'||state==='results'))start()
+   if(action==='pause')togglePause()
+   if(action==='enter'&&(state==='menu'||state==='results'&&performance.now()>=canReplayAt))start()
  })
  document.addEventListener('click',e=>{
-  switch((e.target as Element).closest('button')?.id){
+  const button=(e.target as Element).closest('button')
+  if(!button)return
+  sound.unlock()
+  if(button.id!=='volume')sound.play('click')
+  button.blur()
+  if(button.dataset.skin){
+    const id=Number(button.dataset.skin)
+    if(skins[id]?.open(save)){save.skin=id;persist();show('menu')}
+    return
+  }
+  switch(button.id){
    case 'start':start();break
-   case 'resume':show('playing');break
-   case 'pause':show('pause');break
-   case 'back':show('menu');break
+   case 'resume':case 'pause':togglePause();break
+   case 'close':case 'back':show('menu');break
+   case 'audio':case 'volume':
+    save.sound=!save.sound;sound.enabled=save.sound
+    sound.unlock();sound.play('click');persist();show(state);break
+   case 'motion':save.motion=!save.motion;persist();show(state);break
+   case 'skins':case 'medals':case 'settings':show(button.id);break
+   case 'full':void fullscreen();break
   }
  })
  const pause=()=>{if(state==='playing')show('pause')}
  window.addEventListener('blur',pause)
+ document.addEventListener('fullscreenchange',()=>{if(state==='menu')show('menu')})
  document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()})
- hud.innerHTML='<span></span><button id="pause">暂停</button>'
+}
+function ui(){
+ hud.innerHTML=hudView
+ const coins=get('coins').querySelector('b')!
+ const hint=get('hint'),notice=get('notice')
+ const set=(node:HTMLElement,value:string)=>{if(node.textContent!==value)node.textContent=value}
+ scene.notify=(id)=>{
+   if(id==='jump')jumped=true
+   const messages:Partial<Record<typeof id, string>>={shield:'护盾开启',boost:'疾风加速',magnet:'金币磁铁',blocked:'护盾抵挡！',break:'连击中断',defeat:'击败！'}
+   const msg=messages[id]
+   if(msg){notice.textContent=msg;noticeUntil=scene.run.time+.72}
+ }
  scene.renderHud=()=>{
    const r=scene.run
-   hud.querySelector('span')!.textContent=r.height+' m · '+r.score+' 分 · 金币 '+r.coins+' · '+r.combo+' 连击'
-   hud.dataset.wall=r.air?'air':r.side===1?'right':'left'
+   set(get('height'),r.height+' m')
+   set(get('score'),r.score.toLocaleString()+' 分')
+   set(coins,String(r.coins))
+   set(get('combo'),r.combo>1?'×'+r.combo+' 连击':'')
+   for(const id of ['shield','boost','magnet'] as const){
+    const el=get(id)
+    el.hidden=r[id]<=r.time
+    if(!el.hidden)set(el.querySelector('b')!,Math.ceil(r[id]-r.time)+'s')
+   }
+   notice.hidden=r.time>noticeUntil
+   set(hint,!jumped&&r.time<3.6?(matchMedia('(pointer:coarse)').matches?'轻触屏幕跳到另一侧':'点击或按空格换墙'):r.time>3.8&&r.time<5.5&&save.games<3?'跳跃中可击败敌人':'')
+   const wall=r.air?'air':r.side===1?'right':'left'
+   if(hud.dataset.wall!==wall)hud.dataset.wall=wall
    if(r.dead)show('results')
  }
+}
+scene.ready=()=>{
+ get('petals').innerHTML=Array.from({length:25},(_,i)=>`<i style="left:${(i*31)%123-20}%;animation-delay:-${i*1.31}s;animation-duration:${8+i%6}s;--z:${.4+(i%5)*.23}"></i>`).join('')
+ ui();events();show('menu')
 }
 new Phaser.Game({type:Phaser.CANVAS,parent:'canvas',width:540,height:960,transparent:true,scene,
  scale:{mode:Phaser.Scale.NONE},audio:{noAudio:true},banner:false})
